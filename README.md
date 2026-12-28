@@ -1,16 +1,88 @@
 # Apple Music HUD
 
-**English** | [Русский](README.ru.md)
+**🇬🇧 English** · [🇷🇺 Русский](#ru)
 
 A lightweight, client-side **Fabric** mod for Minecraft **26.1.2** (macOS) that shows the currently playing **Apple Music (`Music.app`)** track in the top-left corner and lets you browse your library inside the game.
 
 Designed to be **independent** (no dependency on VulkanMod or any other mod beyond Fabric API) and **VulkanMod-safe** (zero direct OpenGL calls). Idle CPU usage of the helper process is **0.0%** — no background polling loops.
 
-## Screenshots
+## Screenshots / Скриншоты
 
-| Mini-player HUD | In-game Library & Volume Slider |
+| Mini-player HUD / Мини-плеер | In-game Library & Volume / Библиотека и громкость |
 | :---: | :---: |
 | ![Mini-player HUD](docs/screenshots/hud.jpg) | ![In-game Library](docs/screenshots/library.jpg) |
+
+<a id="ru"></a>
+<details>
+<summary><strong>🇷🇺 Читать на русском (раскрывается прямо здесь)</strong></summary>
+
+<br>
+
+Лёгкий клиентский **Fabric**-мод для Minecraft **26.1.2** (macOS), который показывает текущий трек из **Apple Music (`Music.app`)** в левом верхнем углу экрана и позволяет управлять библиотекой прямо внутри игры.
+
+Мод **независимый** (не требует VulkanMod или других модов, кроме Fabric API) и **безопасен для VulkanMod** (нет прямых вызовов OpenGL). В простое хелпер потребляет **0.0% CPU** — без постоянного опроса в фоне.
+
+### Возможности
+
+- **Мини-плеер слева сверху** в стиле ванильного оповещения о музыке: обложка, название, артист, таймер `текущее / всего`, тонкий прогресс-бар.
+- **Кнопки при наведении** (`⏮` `▶/❚❚` `⏭`) на любом экране, где есть курсор.
+- **Одна кнопка — 3 режима:** `Скрыт` → `Мини-плеер` → `Библиотека` → `Скрыт`.
+- **Меню библиотеки внутри игры:**
+  - 3 вкладки: **Плейлисты** | **Альбомы** | **Треки**
+  - Мгновенный поиск по названию, артисту и альбому
+  - Play / Shuffle и ленивая подгрузка обложек `20×20`
+  - **Ползунок громкости** `Music.app` (кнопка mute/unmute, клик/перетаскивание, колёсико мыши `±5%`)
+  - Запоминает вкладку, выбранный плейлист/альбом, поиск и прокрутку при закрытии меню
+  - Кнопка **«Запустить Apple Music»**, если приложение закрыто
+- **Нативная работа на macOS:** событийный Swift-хелпер (`apple-music-helper`) на базе `DistributedNotificationCenter` и предкомпилированного AppleScript.
+
+### Требования
+
+- **ОС:** macOS (проверено на Apple Silicon)
+- **Minecraft:** `26.1.2` (`~26.1`)
+- **Fabric Loader:** `>=0.20.0`
+- **Fabric API:** под `26.1.2`
+- **Java:** `>=25`
+
+> VulkanMod не обязателен — мод работает и с ним, и без него.
+
+### Установка
+
+1. Скачай `apple-music-hud-mc26.1.2-1.0.0.jar` из раздела **Releases** (или собери локально через `./gradlew build`).
+2. Положи `.jar` в папку `mods/` своего профиля Minecraft.
+3. При первом запуске macOS может запросить доступ к управлению **Music** — нажми **Разрешить**.
+
+### Управление
+
+- Клавиша переключения настраивается в **Настройки → Управление → Назначение клавиш** (`Apple Music HUD`).
+  - Цикл: `Скрыт` → `Мини-плеер` → `Библиотека` → `Скрыт`.
+  - `Esc` из библиотеки возвращает в мини-плеер.
+
+### Сборка из исходников
+
+```bash
+./gradlew build
+```
+
+Готовый файл появится в `build/libs/`.
+
+### Планы (Roadmap)
+
+- [ ] **Кроссплатформенность:** поддержка Windows (**SMTC**) и Linux (**MPRIS / D-Bus**) — Spotify, YouTube Music, SoundCloud, Apple Music и браузерные плееры.
+- [ ] **Поддержка других версий Minecraft:** от `26.1.2` до `26.4.1`.
+- [ ] **Дальнейшая оптимизация:** около `0%` нагрузки на CPU и минимум памяти на всех ОС.
+- [ ] **Публикация на Modrinth** со скриншотами и гифкой.
+
+### Баг-репорты и связь
+
+Нашёл баг или есть идея?
+
+- **Telegram (отвечаю быстрее всего):** [@v_depo](https://t.me/v_depo)
+- **GitHub Issues:** создай тикет по [шаблону баг-репорта](.github/ISSUE_TEMPLATE/bug_report.md) и приложи версию MC, версию macOS и (если есть) `latest.log`.
+
+</details>
+
+---
 
 ## Features
 
