@@ -34,8 +34,9 @@ public final class AppleMusicHudMod implements ClientModInitializer {
     public void onInitializeClient() {
         artworkManager = new ArtworkTextureManager();
         libraryArtworkCache = new LibraryArtworkCache();
-        poller = new MusicPoller(FabricLoader.getInstance().getConfigDir(), artworkManager, libraryArtworkCache);
-        hudRenderer = new MusicHudRenderer(poller, artworkManager);
+        java.nio.file.Path configDir = FabricLoader.getInstance().getConfigDir();
+        poller = new MusicPoller(configDir, artworkManager, libraryArtworkCache);
+        hudRenderer = new MusicHudRenderer(poller, artworkManager, HudConfig.load(configDir));
 
         playPauseKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
             "key.applemusichud.play_pause",

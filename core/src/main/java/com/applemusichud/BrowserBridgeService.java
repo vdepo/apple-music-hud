@@ -16,9 +16,6 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -49,19 +46,30 @@ public final class BrowserBridgeService {
     public static final String PROVIDER_YOUTUBE_MUSIC = "youtube_music";
     public static final String PROVIDER_SOUNDCLOUD = "soundcloud";
 
-    public record NowPlayingUpdate(
-        String provider,
-        TrackState trackState,
-        int volume,
-        String artworkUrl
-    ) {
+    public static final class NowPlayingUpdate {
+        private final String provider;
+        private final TrackState trackState;
+        private final int volume;
+        private final String artworkUrl;
+
+        public NowPlayingUpdate(String provider, TrackState trackState, int volume, String artworkUrl) {
+            this.provider = provider;
+            this.trackState = trackState;
+            this.volume = volume;
+            this.artworkUrl = artworkUrl;
+        }
+
+        public String provider() { return provider; }
+        public TrackState trackState() { return trackState; }
+        public int volume() { return volume; }
+        public String artworkUrl() { return artworkUrl; }
     }
 
     private static final class ProviderBucket {
         volatile long lastSeenMs;
-        volatile List<PlaylistItem> playlists = List.of();
-        volatile List<AlbumItem> albums = List.of();
-        volatile List<LibraryTrackItem> allTracks = List.of();
+        volatile List<PlaylistItem> playlists = Collections.emptyList();
+        volatile List<AlbumItem> albums = Collections.emptyList();
+        volatile List<LibraryTrackItem> allTracks = Collections.emptyList();
         final Map<String, List<LibraryTrackItem>> playlistTracks = new ConcurrentHashMap<>();
         final Map<String, List<LibraryTrackItem>> albumTracks = new ConcurrentHashMap<>();
         final Map<String, String> artUrls = new ConcurrentHashMap<>();
@@ -69,7 +77,6 @@ public final class BrowserBridgeService {
     }
 
     private final BrowserBridgeConfig config;
-    private final HttpClient httpClient;
     private final ExecutorService serverExecutor;
     private final ExecutorService artExecutor;
     private final Map<String, ProviderBucket> buckets = new ConcurrentHashMap<>();
@@ -87,10 +94,6 @@ public final class BrowserBridgeService {
     BrowserBridgeService(BrowserBridgeConfig config) {
         this.config = config;
         this.boundPort = config.port;
-        this.httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
         this.serverExecutor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "apple-music-hud-bridge");
             t.setDaemon(true);
@@ -172,7 +175,7 @@ public final class BrowserBridgeService {
 
     public List<PlaylistItem> getPlaylists(String provider) {
         ProviderBucket b = bucketFor(provider);
-        return b == null ? List.of() : b.playlists;
+        return b == null ? Collections.emptyList() : b.playlists;
     }
 
     public List<LibraryTrackItem> getPlaylistTracks(String provider, String playlistId) {
@@ -185,7 +188,7 @@ public final class BrowserBridgeService {
 
     public List<AlbumItem> getAlbums(String provider) {
         ProviderBucket b = bucketFor(provider);
-        return b == null ? List.of() : b.albums;
+        return b == null ? Collections.emptyList() : b.albums;
     }
 
     public List<LibraryTrackItem> getAlbumTracks(String provider, String albumName) {
@@ -198,7 +201,7 @@ public final class BrowserBridgeService {
 
     public List<LibraryTrackItem> getAllTracks(String provider) {
         ProviderBucket b = bucketFor(provider);
-        return b == null ? List.of() : b.allTracks;
+        return b == null ? Collections.emptyList() : b.allTracks;
     }
 
     public void requestPlaylists(String provider) {
@@ -287,13 +290,9 @@ public final class BrowserBridgeService {
         }
         artExecutor.submit(() -> {
             try {
-                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(8))
-                    .GET()
-                    .build();
-                HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-                if (resp.statusCode() == 200 && resp.body() != null && resp.body().length > 0) {
-                    cache.submitPending(artKey, resp.body());
+                SimpleHttp.Response resp = SimpleHttp.send("GET", url, null, null, 5000, 8000);
+                if (resp.statusCode() == 200 && resp.bodyBytes().length > 0) {
+                    cache.submitPending(artKey, resp.bodyBytes());
                 } else {
                     cache.markMissing(artKey);
                 }
@@ -311,13 +310,9 @@ public final class BrowserBridgeService {
         }
         artExecutor.submit(() -> {
             try {
-                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(8))
-                    .GET()
-                    .build();
-                HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-                if (resp.statusCode() == 200 && resp.body() != null && resp.body().length > 0) {
-                    artworkManager.submitPendingArtwork(trackKey, resp.body());
+                SimpleHttp.Response resp = SimpleHttp.send("GET", url, null, null, 5000, 8000);
+                if (resp.statusCode() == 200 && resp.bodyBytes().length > 0) {
+                    artworkManager.submitPendingArtwork(trackKey, resp.bodyBytes());
                 } else {
                     artworkManager.clearArtwork(trackKey);
                 }
@@ -543,7 +538,7 @@ public final class BrowserBridgeService {
                 }
             }
             if (bucket.commandQueue.isEmpty()) {
-                return List.of();
+                return Collections.emptyList();
             }
             List<JsonObject> out = new ArrayList<>(bucket.commandQueue.size());
             while (!bucket.commandQueue.isEmpty()) {
@@ -630,7 +625,7 @@ public final class BrowserBridgeService {
 
     private static String readBody(HttpExchange ex) throws IOException {
         try (InputStream is = ex.getRequestBody()) {
-            byte[] buf = is.readNBytes(MAX_BODY_BYTES + 1);
+            byte[] buf = readUpTo(is, MAX_BODY_BYTES + 1);
             if (buf.length > MAX_BODY_BYTES) {
                 return null;
             }
@@ -648,19 +643,38 @@ public final class BrowserBridgeService {
     }
 
     private static Map<String, String> parseQuery(String query) {
-        if (query == null || query.isBlank()) {
-            return Map.of();
+        if (query == null || query.trim().isEmpty()) {
+            return Collections.emptyMap();
         }
         Map<String, String> map = new ConcurrentHashMap<>();
         for (String pair : query.split("&")) {
             int eq = pair.indexOf('=');
             if (eq > 0) {
-                String k = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8);
-                String v = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
-                map.put(k, v);
+                try {
+                    String k = URLDecoder.decode(pair.substring(0, eq), "UTF-8");
+                    String v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                    map.put(k, v);
+                } catch (java.io.UnsupportedEncodingException e) {
+                    throw new IllegalStateException(e);
+                }
             }
         }
         return map;
+    }
+
+    private static byte[] readUpTo(InputStream is, int maxBytes) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] chunk = new byte[4096];
+        int remaining = maxBytes;
+        while (remaining > 0) {
+            int n = is.read(chunk, 0, Math.min(chunk.length, remaining));
+            if (n < 0) {
+                break;
+            }
+            out.write(chunk, 0, n);
+            remaining -= n;
+        }
+        return out.toByteArray();
     }
 
     private static boolean isHttpUrl(String url) {

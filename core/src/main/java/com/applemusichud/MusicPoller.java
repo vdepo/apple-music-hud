@@ -32,14 +32,30 @@ public final class MusicPoller {
         MACOS, LINUX, WINDOWS, UNSUPPORTED
     }
 
-    private record HelperSpec(
-        Platform platform,
-        String resourcePath,
-        String binFileName,
-        boolean posixExecutable,
-        boolean supportsLibrary,
-        boolean supportsVolume
-    ) {
+    private static final class HelperSpec {
+        private final Platform platform;
+        private final String resourcePath;
+        private final String binFileName;
+        private final boolean posixExecutable;
+        private final boolean supportsLibrary;
+        private final boolean supportsVolume;
+
+        HelperSpec(Platform platform, String resourcePath, String binFileName, boolean posixExecutable, boolean supportsLibrary, boolean supportsVolume) {
+            this.platform = platform;
+            this.resourcePath = resourcePath;
+            this.binFileName = binFileName;
+            this.posixExecutable = posixExecutable;
+            this.supportsLibrary = supportsLibrary;
+            this.supportsVolume = supportsVolume;
+        }
+
+        Platform platform() { return platform; }
+        String resourcePath() { return resourcePath; }
+        String binFileName() { return binFileName; }
+        boolean posixExecutable() { return posixExecutable; }
+        boolean supportsLibrary() { return supportsLibrary; }
+        boolean supportsVolume() { return supportsVolume; }
+
         static HelperSpec detect() {
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             if (os.contains("mac")) {
@@ -102,16 +118,16 @@ public final class MusicPoller {
     private volatile int lastSentVolume = -1;
     private volatile long lastVolumeWriteMs;
     private volatile boolean loadingPlaylists;
-    private volatile List<PlaylistItem> playlists = List.of();
+    private volatile List<PlaylistItem> playlists = Collections.emptyList();
     private volatile String loadingTracksPlaylistId;
     private final Map<String, List<LibraryTrackItem>> tracksCache = new ConcurrentHashMap<>();
 
     private volatile boolean loadingAlbums;
-    private volatile List<AlbumItem> albums = List.of();
+    private volatile List<AlbumItem> albums = Collections.emptyList();
     private volatile String loadingAlbumTracksName;
     private final Map<String, List<LibraryTrackItem>> albumTracksCache = new ConcurrentHashMap<>();
     private volatile boolean loadingAllTracks;
-    private volatile List<LibraryTrackItem> allTracks = List.of();
+    private volatile List<LibraryTrackItem> allTracks = Collections.emptyList();
 
     private List<PlaylistItem> pendingPlaylists;
     private String pendingTracksPlaylistId;
@@ -138,7 +154,7 @@ public final class MusicPoller {
         this.browserBridge.setLibraryUpdateListener(this::onBridgeLibraryUpdated);
         this.browserBridge.setNowPlayingListener(this::onBridgeNowPlaying);
         this.librarySource = resolveInitialSource(spotifyService.getPreferredSource());
-        Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
+        Path tmp = java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"));
         this.helperBinPath = tmp.resolve(helperSpec.binFileName());
         this.artPngPath = tmp.resolve("apple-music-hud-art.png");
     }
@@ -158,18 +174,18 @@ public final class MusicPoller {
 
     private List<LibrarySource> availableLibrarySources() {
         if (helperSpec.supportsLibrary()) {
-            return List.of(
+            return Collections.unmodifiableList(java.util.Arrays.asList(
                 LibrarySource.APPLE_MUSIC,
                 LibrarySource.SPOTIFY,
                 LibrarySource.YOUTUBE_MUSIC,
                 LibrarySource.SOUNDCLOUD
-            );
+            ));
         }
-        return List.of(
+        return Collections.unmodifiableList(java.util.Arrays.asList(
             LibrarySource.SPOTIFY,
             LibrarySource.YOUTUBE_MUSIC,
             LibrarySource.SOUNDCLOUD
-        );
+        ));
     }
 
     public boolean supportsLibrary() {
@@ -218,9 +234,9 @@ public final class MusicPoller {
     }
 
     private void clearLibraryState() {
-        playlists = List.of();
-        albums = List.of();
-        allTracks = List.of();
+        playlists = Collections.emptyList();
+        albums = Collections.emptyList();
+        allTracks = Collections.emptyList();
         tracksCache.clear();
         albumTracksCache.clear();
         loadingPlaylists = false;
@@ -666,7 +682,7 @@ public final class MusicPoller {
                     helperBinPath.toAbsolutePath().toString(),
                     artPngPath.toAbsolutePath().toString()
                 );
-                pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+                pb.redirectError(ProcessBuilder.Redirect.to(new java.io.File(helperSpec.platform() == Platform.WINDOWS ? "NUL" : "/dev/null")));
                 Process proc = pb.start();
                 helperProcess = proc;
                 helperStdin = new BufferedWriter(new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
@@ -755,9 +771,9 @@ public final class MusicPoller {
             loadingTracksPlaylistId = null;
             loadingAlbumTracksName = null;
             loadingAllTracks = false;
-            playlists = List.of();
-            albums = List.of();
-            allTracks = List.of();
+            playlists = Collections.emptyList();
+            albums = Collections.emptyList();
+            allTracks = Collections.emptyList();
             tracksCache.clear();
             albumTracksCache.clear();
         } else if ("pl_begin".equals(kind)) {
@@ -885,7 +901,7 @@ public final class MusicPoller {
     }
 
     private static double parseDouble(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || raw.trim().isEmpty()) {
             return 0.0;
         }
         try {

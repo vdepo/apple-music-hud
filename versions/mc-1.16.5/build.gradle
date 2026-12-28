@@ -1,0 +1,54 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+version = rootProject.version
+group = rootProject.group
+
+base {
+    archivesName = "${rootProject.archives_base_name}-mc1.16.5"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':core')
+    minecraft "com.mojang:minecraft:1.16.5"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:0.16.10"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:0.42.0+1.16"
+}
+
+processResources {
+    dependsOn rootProject.tasks.named('compileMacHelper'),
+        rootProject.tasks.named('compileLinuxHelperAmd64'),
+        rootProject.tasks.named('compileLinuxHelperArm64'),
+        rootProject.tasks.named('compileWindowsHelper')
+    from(rootProject.file('build/generated-native'))
+    from(rootProject.file('src/main/resources/assets')) {
+        into 'assets'
+    }
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+jar {
+    inputs.property "archivesName", project.base.archivesName
+    dependsOn ':core:classes'
+    from(project(':core').layout.buildDirectory.dir('classes/java/main'))
+}

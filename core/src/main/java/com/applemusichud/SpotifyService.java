@@ -20,9 +20,6 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -52,9 +49,6 @@ public final class SpotifyService {
         "user-library-read"
     );
 
-    private final HttpClient http = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(6))
-        .build();
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "apple-music-hud-spotify");
         t.setDaemon(true);
@@ -209,7 +203,7 @@ public final class SpotifyService {
     }
 
     private boolean refreshAccessToken() {
-        if (config.refreshToken == null || config.refreshToken.isBlank() || !config.hasClientId()) {
+        if (config.refreshToken == null || config.refreshToken.trim().isEmpty() || !config.hasClientId()) {
             return false;
         }
         String body = "grant_type=refresh_token"
@@ -220,17 +214,15 @@ public final class SpotifyService {
 
     private boolean postTokenForm(String formBody) {
         try {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(tokenUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(formBody))
-                .build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            Map<String, String> headers = Collections.singletonMap("Content-Type", "application/x-www-form-urlencoded");
+            SimpleHttp.Response resp = SimpleHttp.send(
+                "POST", tokenUrl, headers, formBody.getBytes(StandardCharsets.UTF_8), 6000, 10000
+            );
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                 LOGGER.warn("Spotify token endpoint returned HTTP {}", resp.statusCode());
                 return false;
             }
-            JsonObject obj = JsonParser.parseString(resp.body()).getAsJsonObject();
+            JsonObject obj = JsonParser.parseString(resp.bodyString()).getAsJsonObject();
             String access = getString(obj, "access_token");
             if (access.isEmpty()) {
                 return false;
@@ -255,7 +247,7 @@ public final class SpotifyService {
             return null;
         }
         long now = Instant.now().getEpochSecond();
-        if (config.accessToken != null && !config.accessToken.isBlank() && now + 60 < config.expiresAtEpochSec) {
+        if (config.accessToken != null && !config.accessToken.trim().isEmpty() && now + 60 < config.expiresAtEpochSec) {
             return config.accessToken;
         }
         if (refreshAccessToken()) {
@@ -270,24 +262,19 @@ public final class SpotifyService {
             return null;
         }
         try {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(apiBaseUrl + path))
-                .timeout(Duration.ofSeconds(10))
-                .header("Authorization", "Bearer " + token)
-                .GET()
-                .build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            SimpleHttp.Response resp = SimpleHttp.send(
+                "GET", apiBaseUrl + path, Collections.singletonMap("Authorization", "Bearer " + token), null, 6000, 10000
+            );
             if (resp.statusCode() == 401 && refreshAccessToken()) {
-                req = HttpRequest.newBuilder(URI.create(apiBaseUrl + path))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Authorization", "Bearer " + config.accessToken)
-                    .GET()
-                    .build();
-                resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                resp = SimpleHttp.send(
+                    "GET", apiBaseUrl + path, Collections.singletonMap("Authorization", "Bearer " + config.accessToken), null, 6000, 10000
+                );
             }
-            if (resp.statusCode() < 200 || resp.statusCode() >= 300 || resp.body().isBlank()) {
+            String body = resp.bodyString();
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300 || body.trim().isEmpty()) {
                 return null;
             }
-            return JsonParser.parseString(resp.body()).getAsJsonObject();
+            return JsonParser.parseString(body).getAsJsonObject();
         } catch (Exception e) {
             LOGGER.debug("Spotify GET {} failed", path, e);
             return null;
@@ -300,17 +287,14 @@ public final class SpotifyService {
             return;
         }
         try {
-            HttpRequest.BodyPublisher pub = jsonBody == null
-                ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8);
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(apiBaseUrl + path))
-                .timeout(Duration.ofSeconds(8))
-                .header("Authorization", "Bearer " + token)
-                .method(method, pub);
+            Map<String, String> headers = new java.util.HashMap<>();
+            headers.put("Authorization", "Bearer " + token);
+            byte[] bodyBytes = null;
             if (jsonBody != null) {
-                b.header("Content-Type", "application/json");
+                headers.put("Content-Type", "application/json");
+                bodyBytes = jsonBody.getBytes(StandardCharsets.UTF_8);
             }
-            http.send(b.build(), HttpResponse.BodyHandlers.discarding());
+            SimpleHttp.send(method, apiBaseUrl + path, headers, bodyBytes, 6000, 8000);
         } catch (Exception e) {
             LOGGER.debug("Spotify {} {} failed", method, path, e);
         }
@@ -423,22 +407,18 @@ public final class SpotifyService {
 
     public void fetchArtwork(String artKey, LibraryArtworkSink cache) {
         String url = artKeyToUrl.get(artKey);
-        if (url == null || url.isBlank()) {
+        if (url == null || url.trim().isEmpty()) {
             cache.markMissing(artKey);
             return;
         }
         executor.execute(() -> {
             try {
-                HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(6))
-                    .GET()
-                    .build();
-                HttpResponse<byte[]> resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
-                if (resp.statusCode() != 200 || resp.body().length == 0) {
+                SimpleHttp.Response resp = SimpleHttp.send("GET", url, null, null, 6000, 6000);
+                if (resp.statusCode() != 200 || resp.bodyBytes().length == 0) {
                     cache.markMissing(artKey);
                     return;
                 }
-                byte[] pngBytes = toScaledPng(resp.body(), 40);
+                byte[] pngBytes = toScaledPng(resp.bodyBytes(), 40);
                 if (pngBytes == null || pngBytes.length == 0) {
                     cache.markMissing(artKey);
                     return;
@@ -617,7 +597,11 @@ public final class SpotifyService {
     }
 
     private static String urlEncode(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static String queryParam(String query, String key) {
@@ -627,7 +611,11 @@ public final class SpotifyService {
         for (String pair : query.split("&")) {
             int eq = pair.indexOf('=');
             if (eq > 0 && pair.substring(0, eq).equals(key)) {
-                return URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+                try {
+                    return URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+                } catch (java.io.UnsupportedEncodingException e) {
+                    throw new IllegalStateException(e);
+                }
             }
         }
         return null;

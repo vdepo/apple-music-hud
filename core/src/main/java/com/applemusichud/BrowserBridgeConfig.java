@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.SecureRandom;
 import java.util.Base64;
 
@@ -37,7 +38,7 @@ public final class BrowserBridgeConfig {
     }
 
     private Path resolvedPath() {
-        return customPath != null ? customPath : Path.of(FILE_NAME);
+        return customPath != null ? customPath : Paths.get(FILE_NAME);
     }
 
     public static BrowserBridgeConfig load(Path configDir) {
@@ -45,7 +46,7 @@ public final class BrowserBridgeConfig {
         BrowserBridgeConfig parsed = null;
         if (Files.exists(path)) {
             try {
-                String raw = Files.readString(path, StandardCharsets.UTF_8);
+                String raw = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
                 parsed = GSON.fromJson(raw, BrowserBridgeConfig.class);
             } catch (Exception e) {
                 LOGGER.warn("Failed to read browser bridge config, using defaults", e);
@@ -62,7 +63,7 @@ public final class BrowserBridgeConfig {
             cfg.port = DEFAULT_PORT;
             dirty = true;
         }
-        if (cfg.token == null || cfg.token.isBlank()) {
+        if (cfg.token == null || cfg.token.trim().isEmpty()) {
             cfg.token = generateToken();
             dirty = true;
         }
@@ -78,7 +79,7 @@ public final class BrowserBridgeConfig {
             if (path.getParent() != null) {
                 Files.createDirectories(path.getParent());
             }
-            Files.writeString(path, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.write(path, GSON.toJson(this).getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             LOGGER.warn("Failed to save browser bridge config", e);
         }

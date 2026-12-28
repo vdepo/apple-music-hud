@@ -41,9 +41,12 @@ public final class MusicHudRenderer {
 
     private final MusicPoller poller;
     private final ArtworkTextureManager artworkManager;
+    private final HudConfig hudConfig;
 
     private boolean hidden;
     private boolean lastVisible;
+    private int lastX = CARD_X;
+    private int lastY = CARD_Y;
     private int lastWidth;
     private int prevBtnX;
     private int playBtnX;
@@ -63,9 +66,10 @@ public final class MusicHudRenderer {
     private String cachedElapsedStr = "0:00";
     private int cachedElapsedW;
 
-    public MusicHudRenderer(MusicPoller poller, ArtworkTextureManager artworkManager) {
+    public MusicHudRenderer(MusicPoller poller, ArtworkTextureManager artworkManager, HudConfig hudConfig) {
         this.poller = poller;
         this.artworkManager = artworkManager;
+        this.hudConfig = hudConfig != null ? hudConfig : new HudConfig();
     }
 
     public void setHidden(boolean hidden) {
@@ -87,6 +91,10 @@ public final class MusicHudRenderer {
 
         TrackState state = poller.getState();
         boolean hasTrack = state.hasTrack();
+        if (!hasTrack && !inScreen && hudConfig.isAutoHideWhenIdle()) {
+            lastVisible = false;
+            return;
+        }
         Font font = client.font;
 
         String trackId = hasTrack ? state.trackId() : "";
@@ -103,8 +111,10 @@ public final class MusicHudRenderer {
         }
 
         int cardWidth = cachedCardWidth;
-        int x = CARD_X;
-        int y = CARD_Y;
+        int x = hudConfig.resolveX(client.getWindow().getGuiScaledWidth(), cardWidth);
+        int y = hudConfig.resolveY(client.getWindow().getGuiScaledHeight(), CARD_HEIGHT);
+        lastX = x;
+        lastY = y;
 
         int artX = x + PAD_X;
         int artY = y + 5;
@@ -190,7 +200,7 @@ public final class MusicHudRenderer {
         int barEndX = x + cardWidth - PAD_X - cachedDurationW - 5;
         int barW = barEndX - barX;
         int barY = rowY + 3;
-        if (barW > 8) {
+        if (hudConfig.isShowProgressBar() && barW > 8) {
             graphics.fill(barX, barY, barX + barW, barY + PROGRESS_HEIGHT, COLOR_BAR_BG);
             int fillW = Math.round(barW * state.progress());
             if (fillW > 0) {
@@ -230,7 +240,7 @@ public final class MusicHudRenderer {
         if (!lastVisible || button != 0) {
             return false;
         }
-        if (!isInside(mouseX, mouseY, CARD_X, CARD_Y, lastWidth, CARD_HEIGHT)) {
+        if (!isInside(mouseX, mouseY, lastX, lastY, lastWidth, CARD_HEIGHT)) {
             return false;
         }
 

@@ -19,6 +19,13 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+tasks.named('compileJava') {
+    options.release = 8
+}
+
+tasks.named('compileTestJava') {
     options.release = 17
 }
 

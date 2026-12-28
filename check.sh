@@ -39,7 +39,7 @@ if grep -rnE "gho_|ghp_|sk-|AIza|BEGIN .*PRIVATE KEY|password[[:space:]]*=" src/
 fi
 
 # 3. Java compile check (fast 0-token verification)
-./gradlew :core:compileJava compileJava :versions:mc-1.21.11:compileJava :versions:mc-1.21.4:compileJava :versions:mc-1.20.4:compileJava :versions:mc-1.19.4:compileJava :versions:mc-1.18.2:compileJava --no-daemon -q
+./gradlew :core:compileJava compileJava :versions:mc-1.21.11:compileJava :versions:mc-1.21.4:compileJava :versions:mc-1.20.4:compileJava :versions:mc-1.19.4:compileJava :versions:mc-1.18.2:compileJava :versions:mc-1.16.5:compileJava --no-daemon -q
 
 rm -f .cache/failure.json
 echo "OK: apple-music-hud checks passed (0 OpenGL, 0 secrets, compileJava green)"

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public final class SpotifyConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
@@ -36,7 +37,7 @@ public final class SpotifyConfig {
     }
 
     public Path resolvedPath() {
-        return customPath != null ? customPath : Path.of(FILE_NAME);
+        return customPath != null ? customPath : Paths.get(FILE_NAME);
     }
 
     public static SpotifyConfig load(Path configDir) {
@@ -45,7 +46,7 @@ public final class SpotifyConfig {
             return new SpotifyConfig(path);
         }
         try {
-            String raw = Files.readString(path, StandardCharsets.UTF_8);
+            String raw = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
             SpotifyConfig parsed = GSON.fromJson(raw, SpotifyConfig.class);
             if (parsed == null) {
                 return new SpotifyConfig(path);
@@ -67,18 +68,18 @@ public final class SpotifyConfig {
         Path path = resolvedPath();
         try {
             Files.createDirectories(path.getParent());
-            Files.writeString(path, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.write(path, GSON.toJson(this).getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             LOGGER.warn("Failed to save Spotify config", e);
         }
     }
 
     public boolean hasClientId() {
-        return clientId != null && !clientId.isBlank();
+        return clientId != null && !clientId.trim().isEmpty();
     }
 
     public boolean hasTokens() {
-        return (accessToken != null && !accessToken.isBlank())
-            || (refreshToken != null && !refreshToken.isBlank());
+        return (accessToken != null && !accessToken.trim().isEmpty())
+            || (refreshToken != null && !refreshToken.trim().isEmpty());
     }
 }

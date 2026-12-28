@@ -15,10 +15,9 @@
 
 ## Current Status (`main` — multi-version `:core` + 6 MC targets)
 - **Cross-platform foundation:** `core/src/main/java/com/applemusichud/MusicPoller.java` (`Platform` / `HelperSpec` + 4-source `LibrarySource`), `build.gradle` (conditional macOS Swift, Linux Go `amd64`/`arm64`, Windows Rust SMTC), `.github/workflows/ci.yml` + `release.yml` (green on macOS/Linux/Windows).
-- **Multi-version core & adapters:** `:core` (`--release 17`, 0 MC/Fabric deps, JUnit tests) + 6 Fabric targets sharing `:core`, `src/main/resources/assets`, `build/generated-native`: root `mc26.1.2` (Java 25), `versions/mc-1.21.11` (Java 21), `versions/mc-1.21.4` (Java 21), `versions/mc-1.20.4` (Java 17), `versions/mc-1.19.4` (Java 17), `versions/mc-1.18.2` (Java 17). `ci.yml` and `release.yml` updated for all JARs; `./check.sh` & `./gradlew build --no-daemon` green.
+- **Multi-version core & adapters:** `:core` (`--release 8`, 0 MC/Fabric deps, `SimpleHttp`, `HudConfig`, JUnit tests) + 7 Fabric targets sharing `:core`, `src/main/resources/assets`, `build/generated-native`: root `mc26.1.2` (Java 25), `mc-1.21.11` (Java 21), `mc-1.21.4` (Java 21), `mc-1.20.4` (Java 17), `mc-1.19.4` (Java 17), `mc-1.18.2` (Java 17), `mc-1.16.5` (Java 8). `ci.yml` and `release.yml` cover all JARs; `./check.sh` & `./gradlew build --no-daemon` green.
 - **YouTube Music & SoundCloud browser bridge (pushed @ `7c11669`):** loopback `127.0.0.1:28474`, `X-Bridge-Token`, `/health`, `/v1/sync`, long-poll `/v1/commands`, `/v1/disconnect` + MV3 extension in `browser-extension/`.
 
 ## Next Steps
-1. **Multi-version MC (`1.16.x` – `26.4.x`):** build thin epoch adapters over `:core` (start with `1.21.4` — highest demand — then `1.21.11`, `1.20.4`, `1.19.4`/`1.18.2`, `1.16.5` if Java 8 backport needed, plus `26.4.x` when available) and update CI/release matrix. Commit `:core` extraction only with user ok.
-2. **HUD config & polish:** position/scale/auto-hide config (0 OpenGL calls).
-3. **Release v1.1.0-beta.1:** tag & run `release.yml` for universal JARs + Modrinth upload.
+1. **Commit & Release `v1.1.0-beta.1`:** commit `HudConfig` + Java 8 `:core` + `mc-1.16.5`, push `main`, verify CI, then tag `v1.1.0-beta.1` to trigger `release.yml` (7 universal 3-OS JARs).
+2. **Future MC `26.4.x`:** add thin adapter over `:core` when available.
