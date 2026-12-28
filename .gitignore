@@ -8,3 +8,4 @@ out/
 .cache/
 .agents/
 .geminiignore
+target/

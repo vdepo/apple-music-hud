@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: src/main/go/linux-media-helper/go.sum
+
+      - name: Test Linux MPRIS helper (unit + D-Bus integration)
+        if: runner.os == 'Linux'
+        working-directory: src/main/go/linux-media-helper
+        run: dbus-run-session -- go test -v ./...
+
+      - name: Test Windows SMTC helper
+        if: runner.os == 'Windows'
+        working-directory: src/main/rust/windows-media-helper
+        run: cargo test
+
+      - name: Run checks (Unix)
+        if: runner.os != 'Windows'
+        run: ./check.sh
+
+      - name: Build JAR (Unix)
+        if: runner.os != 'Windows'
+        run: ./gradlew build --no-daemon
+
+      - name: Verify bundled helpers (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          jar tf build/libs/apple-music-hud-*.jar | grep -q "native/linux/media-helper-amd64"
+          jar tf build/libs/apple-music-hud-*.jar | grep -q "native/linux/media-helper-arm64"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            jar tf build/libs/apple-music-hud-*.jar | grep -q "native/macos/apple-music-helper"
+          fi
+
+      - name: Build JAR (Windows)
+        if: runner.os == 'Windows'
+        run: .\gradlew.bat build --no-daemon
+
+      - name: Verify bundled helpers (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $entries = jar tf (Get-ChildItem build/libs/apple-music-hud-*.jar)[0].FullName
+          if (-not ($entries -match "native/windows/media-helper\.exe")) { throw "Missing Windows helper in JAR" }
+          if (-not ($entries -match "native/linux/media-helper-amd64")) { throw "Missing Linux helper in JAR" }

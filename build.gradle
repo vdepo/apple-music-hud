@@ -18,10 +18,35 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+def isMacOs = System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('mac')
+def isWindows = System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('win')
 def helperSource = file("src/main/swift/apple-music-helper.swift")
 def helperOutput = file("build/generated-native/native/macos/apple-music-helper")
 
+def linuxHelperDir = file("src/main/go/linux-media-helper")
+def linuxHelperAmd64 = file("build/generated-native/native/linux/media-helper-amd64")
+def linuxHelperArm64 = file("build/generated-native/native/linux/media-helper-arm64")
+
+def windowsHelperDir = file("src/main/rust/windows-media-helper")
+def windowsHelperOutput = file("build/generated-native/native/windows/media-helper.exe")
+
+def findTool = { String name, List<String> extraPaths ->
+    def found = extraPaths.find { file(it).exists() }
+    if (found != null) return found
+    def pathEnv = System.getenv('PATH') ?: ''
+    def exeName = isWindows ? "${name}.exe" : name
+    for (String dir : pathEnv.split(File.pathSeparator)) {
+        def f = new File(dir, exeName)
+        if (f.exists() && f.canExecute()) return f.absolutePath
+    }
+    return null
+}
+
+def goExecutable = findTool('go', ['/opt/homebrew/bin/go', '/usr/local/go/bin/go', '/usr/local/bin/go', '/usr/bin/go'])
+def cargoExecutable = findTool('cargo', ['/opt/homebrew/bin/cargo', "${System.getProperty('user.home')}/.cargo/bin/cargo"])
+
 tasks.register('compileMacHelper', Exec) {
+    onlyIf { isMacOs && file('/usr/bin/swiftc').exists() }
     inputs.file(helperSource)
     outputs.file(helperOutput)
     doFirst {
@@ -31,8 +56,52 @@ tasks.register('compileMacHelper', Exec) {
         helperSource.absolutePath, '-o', helperOutput.absolutePath
 }
 
+tasks.register('compileLinuxHelperAmd64', Exec) {
+    onlyIf { goExecutable != null && linuxHelperDir.exists() }
+    workingDir linuxHelperDir
+    inputs.files(fileTree(linuxHelperDir) { include '*.go', 'go.mod', 'go.sum' })
+    outputs.file(linuxHelperAmd64)
+    environment 'CGO_ENABLED', '0'
+    environment 'GOOS', 'linux'
+    environment 'GOARCH', 'amd64'
+    doFirst {
+        linuxHelperAmd64.parentFile.mkdirs()
+    }
+    commandLine goExecutable, 'build', '-trimpath', '-ldflags=-s -w', '-o', linuxHelperAmd64.absolutePath, '.'
+}
+
+tasks.register('compileLinuxHelperArm64', Exec) {
+    onlyIf { goExecutable != null && linuxHelperDir.exists() }
+    workingDir linuxHelperDir
+    inputs.files(fileTree(linuxHelperDir) { include '*.go', 'go.mod', 'go.sum' })
+    outputs.file(linuxHelperArm64)
+    environment 'CGO_ENABLED', '0'
+    environment 'GOOS', 'linux'
+    environment 'GOARCH', 'arm64'
+    doFirst {
+        linuxHelperArm64.parentFile.mkdirs()
+    }
+    commandLine goExecutable, 'build', '-trimpath', '-ldflags=-s -w', '-o', linuxHelperArm64.absolutePath, '.'
+}
+
+tasks.register('compileWindowsHelper', Exec) {
+    onlyIf { isWindows && cargoExecutable != null && windowsHelperDir.exists() }
+    workingDir windowsHelperDir
+    inputs.files(fileTree(windowsHelperDir) { include 'Cargo.toml', 'Cargo.lock', 'src/**/*.rs' })
+    outputs.file(windowsHelperOutput)
+    commandLine cargoExecutable, 'build', '--release'
+    doLast {
+        windowsHelperOutput.parentFile.mkdirs()
+        copy {
+            from file("${windowsHelperDir}/target/release/windows-media-helper.exe")
+            into windowsHelperOutput.parentFile
+            rename { 'media-helper.exe' }
+        }
+    }
+}
+
 processResources {
-    dependsOn tasks.named('compileMacHelper')
+    dependsOn tasks.named('compileMacHelper'), tasks.named('compileLinuxHelperAmd64'), tasks.named('compileLinuxHelperArm64'), tasks.named('compileWindowsHelper')
     from("build/generated-native")
     inputs.property "version", project.version
 

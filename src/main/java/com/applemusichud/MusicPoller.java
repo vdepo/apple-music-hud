@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -26,8 +27,38 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public final class MusicPoller {
     private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
-    private static final String HELPER_RESOURCE = "/native/macos/apple-music-helper";
     private static final String UNIT_SEP = "\u001F";
+
+    private enum Platform {
+        MACOS, LINUX, WINDOWS, UNSUPPORTED
+    }
+
+    private record HelperSpec(
+        Platform platform,
+        String resourcePath,
+        String binFileName,
+        boolean posixExecutable,
+        boolean supportsLibrary,
+        boolean supportsVolume
+    ) {
+        static HelperSpec detect() {
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            if (os.contains("mac")) {
+                return new HelperSpec(Platform.MACOS, "/native/macos/apple-music-helper", "apple-music-hud-helper", true, true, true);
+            }
+            if (os.contains("linux")) {
+                String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+                String res = (arch.contains("aarch64") || arch.contains("arm64"))
+                    ? "/native/linux/media-helper-arm64"
+                    : "/native/linux/media-helper-amd64";
+                return new HelperSpec(Platform.LINUX, res, "apple-music-hud-helper", true, false, true);
+            }
+            if (os.contains("win")) {
+                return new HelperSpec(Platform.WINDOWS, "/native/windows/media-helper.exe", "apple-music-hud-helper.exe", false, false, false);
+            }
+            return new HelperSpec(Platform.UNSUPPORTED, null, "apple-music-hud-helper", false, false, false);
+        }
+    }
 
     private final ArtworkTextureManager artworkManager;
     private final LibraryArtworkCache libraryArtworkCache;
@@ -62,7 +93,7 @@ public final class MusicPoller {
     private List<LibraryTrackItem> pendingAllTracks;
     private final Path helperBinPath;
     private final Path artPngPath;
-    private final boolean isMac;
+    private final HelperSpec helperSpec;
 
     private volatile Process helperProcess;
     private volatile BufferedWriter helperStdin;
@@ -71,15 +102,24 @@ public final class MusicPoller {
     public MusicPoller(ArtworkTextureManager artworkManager, LibraryArtworkCache libraryArtworkCache) {
         this.artworkManager = artworkManager;
         this.libraryArtworkCache = libraryArtworkCache;
-        this.isMac = System.getProperty("os.name", "").toLowerCase().contains("mac");
+        this.helperSpec = HelperSpec.detect();
         Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
-        this.helperBinPath = tmp.resolve("apple-music-hud-helper");
+        this.helperBinPath = tmp.resolve(helperSpec.binFileName());
         this.artPngPath = tmp.resolve("apple-music-hud-art.png");
     }
 
+    public boolean supportsLibrary() {
+        return helperSpec.supportsLibrary();
+    }
+
+    public boolean supportsVolume() {
+        return helperSpec.supportsVolume();
+    }
+
     public void start() {
-        if (!isMac) {
-            LOGGER.info("Apple Music HUD: non-macOS platform detected, helper disabled.");
+        String resource = helperSpec.resourcePath();
+        if (resource == null || MusicPoller.class.getResource(resource) == null) {
+            LOGGER.info("Apple Music HUD: no bundled helper for platform {}, helper disabled.", helperSpec.platform());
             return;
         }
         readerThread = new Thread(this::runHelperLoop, "apple-music-hud-events");
@@ -333,12 +373,15 @@ public final class MusicPoller {
     }
 
     private void extractHelper() throws IOException {
-        try (InputStream in = MusicPoller.class.getResourceAsStream(HELPER_RESOURCE)) {
+        String resource = helperSpec.resourcePath();
+        try (InputStream in = resource == null ? null : MusicPoller.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IOException("Missing native helper resource: " + HELPER_RESOURCE);
+                throw new IOException("Missing native helper resource: " + resource);
             }
             Files.copy(in, helperBinPath, StandardCopyOption.REPLACE_EXISTING);
-            Files.setPosixFilePermissions(helperBinPath, PosixFilePermissions.fromString("rwxr-xr-x"));
+            if (helperSpec.posixExecutable()) {
+                Files.setPosixFilePermissions(helperBinPath, PosixFilePermissions.fromString("rwxr-xr-x"));
+            }
         }
     }
 

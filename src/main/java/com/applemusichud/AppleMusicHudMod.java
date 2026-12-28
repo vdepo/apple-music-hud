@@ -97,8 +97,10 @@ public final class AppleMusicHudMod implements ClientModInitializer {
                     client.setScreen(null);
                 } else if (hudRenderer.isHidden()) {
                     hudRenderer.setHidden(false);
-                } else {
+                } else if (poller.supportsLibrary()) {
                     client.setScreen(new MusicLibraryScreen(poller, artworkManager, libraryArtworkCache, hudRenderer, toggleHudKey));
+                } else {
+                    hudRenderer.setHidden(true);
                 }
             }
         });
