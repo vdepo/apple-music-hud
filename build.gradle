@@ -54,14 +54,19 @@ def goExecutable = findTool('go', ['/opt/homebrew/bin/go', '/usr/local/go/bin/go
 def cargoExecutable = findTool('cargo', ['/opt/homebrew/bin/cargo', "${System.getProperty('user.home')}/.cargo/bin/cargo"])
 
 tasks.register('compileMacHelper', Exec) {
-    onlyIf { isMacOs && file('/usr/bin/swiftc').exists() }
+    onlyIf { isMacOs && file('/usr/bin/swiftc').exists() && file('/usr/bin/lipo').exists() }
     inputs.file(helperSource)
     outputs.file(helperOutput)
+    def tmpDir = layout.buildDirectory.dir('tmp/compileMacHelper').get().asFile
     doFirst {
         helperOutput.parentFile.mkdirs()
+        tmpDir.mkdirs()
     }
-    commandLine '/usr/bin/swiftc', '-O', '-framework', 'AppKit', '-framework', 'ImageIO',
-        helperSource.absolutePath, '-o', helperOutput.absolutePath
+    commandLine '/bin/sh', '-eu', '-c',
+        '/usr/bin/swiftc -O -target arm64-apple-macos13.0 -framework AppKit -framework ImageIO "$1" -o "$2/helper-arm64" && ' +
+        '/usr/bin/swiftc -O -target x86_64-apple-macos13.0 -framework AppKit -framework ImageIO "$1" -o "$2/helper-x86_64" && ' +
+        '/usr/bin/lipo -create "$2/helper-arm64" "$2/helper-x86_64" -output "$3"',
+        'compileMacHelper', helperSource.absolutePath, tmpDir.absolutePath, helperOutput.absolutePath
 }
 
 tasks.register('compileLinuxHelperAmd64', Exec) {

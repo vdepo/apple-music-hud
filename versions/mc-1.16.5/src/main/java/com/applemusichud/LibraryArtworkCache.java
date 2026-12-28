@@ -4,8 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
 import java.util.Iterator;
@@ -20,7 +18,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Registers DynamicTexture strictly on the render thread (100% VulkanMod-safe).
  */
 public final class LibraryArtworkCache implements LibraryArtworkSink {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final ModLog LOGGER = ModLog.get(AppleMusicHudMod.MOD_ID);
     private static final int MAX_TEXTURES = 64;
 
     private static final class PendingEntry {

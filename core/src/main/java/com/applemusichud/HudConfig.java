@@ -2,8 +2,6 @@ package com.applemusichud;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +13,7 @@ import java.util.Locale;
  * Pure Java 8, zero Minecraft/OpenGL dependencies.
  */
 public final class HudConfig {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
+    private static final ModLog LOGGER = ModLog.get(ModConstants.MOD_ID);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE_NAME = "applemusichud-hud.json";
 

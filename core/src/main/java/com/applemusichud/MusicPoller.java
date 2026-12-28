@@ -1,8 +1,5 @@
 package com.applemusichud;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -25,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class MusicPoller {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
+    private static final ModLog LOGGER = ModLog.get(ModConstants.MOD_ID);
     private static final String UNIT_SEP = "\u001F";
 
     private enum Platform {

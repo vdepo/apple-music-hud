@@ -15,12 +15,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compile macOS Swift helper
+      - name: Compile universal macOS Swift helper (arm64 + x86_64)
         run: |
-          mkdir -p native-out/native/macos
-          /usr/bin/swiftc -O -framework AppKit -framework ImageIO \
+          mkdir -p native-out/native/macos native-tmp
+          /usr/bin/swiftc -O -target arm64-apple-macos13.0 -framework AppKit -framework ImageIO \
             src/main/swift/apple-music-helper.swift \
-            -o native-out/native/macos/apple-music-helper
+            -o native-tmp/apple-music-helper-arm64
+          /usr/bin/swiftc -O -target x86_64-apple-macos13.0 -framework AppKit -framework ImageIO \
+            src/main/swift/apple-music-helper.swift \
+            -o native-tmp/apple-music-helper-x86_64
+          /usr/bin/lipo -create \
+            native-tmp/apple-music-helper-arm64 \
+            native-tmp/apple-music-helper-x86_64 \
+            -output native-out/native/macos/apple-music-helper
+          lipo -info native-out/native/macos/apple-music-helper | grep -q "arm64"
+          lipo -info native-out/native/macos/apple-music-helper | grep -q "x86_64"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,6 +118,7 @@ jobs:
       - name: Verify all 3 OS helpers bundled
         run: |
           mkdir -p dist-jars
+          COUNT=0
           for JAR in build/libs/apple-music-hud-*.jar versions/*/build/libs/apple-music-hud-*.jar; do
             case "$JAR" in *-sources.jar) continue ;; esac
             echo "Checking $JAR"
@@ -117,7 +127,9 @@ jobs:
             jar tf "$JAR" | grep -q "native/linux/media-helper-arm64"
             jar tf "$JAR" | grep -q "native/windows/media-helper.exe"
             cp "$JAR" dist-jars/
+            COUNT=$((COUNT + 1))
           done
+          test "$COUNT" -eq 7
           ls -lh dist-jars/
 
       - uses: actions/upload-artifact@v4

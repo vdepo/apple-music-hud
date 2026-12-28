@@ -7,8 +7,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,7 +34,7 @@ import java.util.function.Consumer;
  * Event-driven with long-polling commands so idle CPU stays near 0%.
  */
 public final class BrowserBridgeService {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
+    private static final ModLog LOGGER = ModLog.get(ModConstants.MOD_ID);
     private static final Gson GSON = new Gson();
     private static final long CONNECTED_TTL_MS = 15_000L;
     private static final long MAX_LONG_POLL_MS = 25_000L;
@@ -352,7 +350,7 @@ public final class BrowserBridgeService {
         }
         JsonObject root;
         try {
-            root = JsonParser.parseString(body).getAsJsonObject();
+            root = parseJsonObject(body);
         } catch (Exception e) {
             replyJson(ex, 400, "{\"error\":\"invalid_json\"}");
             return;
@@ -505,7 +503,7 @@ public final class BrowserBridgeService {
             return;
         }
         try {
-            JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+            JsonObject root = parseJsonObject(body);
             String provider = normalizeProvider(str(root, "provider"));
             ProviderBucket bucket = bucketFor(provider);
             if (bucket != null) {
@@ -697,6 +695,11 @@ public final class BrowserBridgeService {
         } catch (Exception e) {
             return 0.0;
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static JsonObject parseJsonObject(String json) {
+        return new JsonParser().parse(json).getAsJsonObject();
     }
 
     private static void openBrowser(String url) {

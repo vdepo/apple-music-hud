@@ -5,8 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -37,7 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class SpotifyService {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
+    private static final ModLog LOGGER = ModLog.get(ModConstants.MOD_ID);
     private static final int CALLBACK_PORT = 28473;
     private static final String REDIRECT_URI = "http://127.0.0.1:" + CALLBACK_PORT + "/callback";
     private static final String SCOPES = String.join(" ",
@@ -222,7 +220,8 @@ public final class SpotifyService {
                 LOGGER.warn("Spotify token endpoint returned HTTP {}", resp.statusCode());
                 return false;
             }
-            JsonObject obj = JsonParser.parseString(resp.bodyString()).getAsJsonObject();
+            @SuppressWarnings("deprecation")
+            JsonObject obj = new JsonParser().parse(resp.bodyString()).getAsJsonObject();
             String access = getString(obj, "access_token");
             if (access.isEmpty()) {
                 return false;
@@ -274,7 +273,9 @@ public final class SpotifyService {
             if (resp.statusCode() < 200 || resp.statusCode() >= 300 || body.trim().isEmpty()) {
                 return null;
             }
-            return JsonParser.parseString(body).getAsJsonObject();
+            @SuppressWarnings("deprecation")
+            JsonObject parsed = new JsonParser().parse(body).getAsJsonObject();
+            return parsed;
         } catch (Exception e) {
             LOGGER.debug("Spotify GET {} failed", path, e);
             return null;
