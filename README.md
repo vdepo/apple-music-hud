@@ -6,6 +6,12 @@ A lightweight, client-side **Fabric** mod for Minecraft **26.1.2** (macOS) that 
 
 Designed to be **independent** (no dependency on VulkanMod or any other mod beyond Fabric API) and **VulkanMod-safe** (zero direct OpenGL calls). Idle CPU usage of the helper process is **0.0%** — no background polling loops.
 
+## Screenshots
+
+| Mini-player HUD | In-game Library & Volume Slider |
+| :---: | :---: |
+| ![Mini-player HUD](docs/screenshots/hud.jpg) | ![In-game Library](docs/screenshots/library.jpg) |
+
 ## Features
 
 - **Top-left Now Playing HUD** styled after the vanilla Music Toast: album cover, title, artist, elapsed / total time, thin progress bar.
