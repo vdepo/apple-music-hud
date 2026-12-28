@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Apple Music HUD Bridge",
+  "version": "1.0.0",
+  "description": "Connects YouTube Music and SoundCloud tabs to the Apple Music HUD Minecraft mod via local 127.0.0.1 bridge.",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://music.youtube.com/*",
+    "https://soundcloud.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Apple Music HUD Bridge",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content/common.js", "content/ytmusic.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://soundcloud.com/*"],
+      "js": ["content/common.js", "content/soundcloud.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

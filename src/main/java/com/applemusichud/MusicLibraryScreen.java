@@ -32,6 +32,10 @@ public final class MusicLibraryScreen extends Screen {
     private static final int COLOR_ACCENT_HOVER = 0xFFFF3B52;
     private static final int COLOR_SPOTIFY = 0xFF1DB954;
     private static final int COLOR_SPOTIFY_HOVER = 0xFF1ED760;
+    private static final int COLOR_YT_MUSIC = 0xFFFF0033;
+    private static final int COLOR_YT_MUSIC_HOVER = 0xFFFF2E55;
+    private static final int COLOR_SOUNDCLOUD = 0xFFFF5500;
+    private static final int COLOR_SOUNDCLOUD_HOVER = 0xFFFF7029;
     private static final int COLOR_ROW_HOVER = 0x22FFFFFF;
     private static final int COLOR_ROW_SELECTED = 0x33FA233B;
     private static final int COLOR_BTN_BG = 0x24FFFFFF;
@@ -140,12 +144,12 @@ public final class MusicLibraryScreen extends Screen {
         refreshBtnX = closeBtnX - refreshBtnW - 4;
         refreshBtnY = panelY + 7;
 
-        sourceBtnW = 62;
+        sourceBtnW = 72;
         sourceBtnH = 16;
-        sourceBtnX = panelX + 94;
+        sourceBtnX = panelX + 92;
         sourceBtnY = panelY + 7;
 
-        int searchW = Math.max(90, Math.min(156, panelW - 185));
+        int searchW = Math.max(84, Math.min(156, panelW - 196));
         int searchX = refreshBtnX - searchW - 6;
         searchBox = new EditBox(this.font, searchX, panelY + 7, searchW, 16, Component.translatable("screen.applemusichud.search"));
         searchBox.setHint(Component.translatable("screen.applemusichud.search"));
@@ -255,18 +259,18 @@ public final class MusicLibraryScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, COLOR_PANEL_BG);
 
         // Header
-        boolean isSpotify = poller.isSpotifySource();
-        int brandColor = isSpotify ? COLOR_SPOTIFY : COLOR_ACCENT;
+        MusicPoller.LibrarySource source = poller.getLibrarySource();
+        int brandColor = brandColorFor(source, false);
         graphics.fill(panelX, panelY, panelX + panelW, panelY + HEADER_H, COLOR_HEADER_BG);
         graphics.fill(panelX, panelY + HEADER_H - 1, panelX + panelW, panelY + HEADER_H, COLOR_DIVIDER);
         graphics.fill(panelX + 10, panelY + 10, panelX + 13, panelY + 20, brandColor);
-        graphics.text(this.font, isSpotify ? "Spotify" : "Apple Music", panelX + 18, panelY + 11, COLOR_TEXT, true);
+        graphics.text(this.font, sourceTitle(source), panelX + 18, panelY + 11, COLOR_TEXT, true);
 
         if (poller.canSwitchLibrarySource()) {
             boolean hoverSrc = isInside(mouseX, mouseY, sourceBtnX, sourceBtnY, sourceBtnW, sourceBtnH);
             graphics.fill(sourceBtnX, sourceBtnY, sourceBtnX + sourceBtnW, sourceBtnY + sourceBtnH,
                 hoverSrc ? COLOR_BTN_HOVER : COLOR_BTN_BG);
-            String switchLabel = isSpotify ? "Music" : "Spotify";
+            String switchLabel = sourceSwitchLabel(poller.getNextLibrarySource());
             graphics.text(this.font, switchLabel,
                 sourceBtnX + (sourceBtnW - this.font.width(switchLabel)) / 2,
                 sourceBtnY + 4, COLOR_MUTED, false);
@@ -305,9 +309,11 @@ public final class MusicLibraryScreen extends Screen {
 
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, MUSIC_NOTES_ICON, cx - 8, cy - 14, 16, 16);
 
-        boolean isSpotify = poller.isSpotifySource();
-        String msgKey;
-        if (isSpotify) {
+        MusicPoller.LibrarySource source = poller.getLibrarySource();
+        String msg;
+        String btnLabel;
+        if (source == MusicPoller.LibrarySource.SPOTIFY) {
+            String msgKey;
             if (poller.isLaunchingMusic()) {
                 msgKey = "screen.applemusichud.spotify_connecting";
             } else if ("clientId".equals(poller.getSpotifyStatusHint())) {
@@ -315,26 +321,58 @@ public final class MusicLibraryScreen extends Screen {
             } else {
                 msgKey = "screen.applemusichud.spotify_not_connected";
             }
+            msg = I18n.get(msgKey);
+            btnLabel = I18n.get("screen.applemusichud.spotify_connect");
+        } else if (source == MusicPoller.LibrarySource.YOUTUBE_MUSIC) {
+            msg = I18n.get("screen.applemusichud.ytmusic_not_connected", poller.getBridgePort());
+            btnLabel = I18n.get("screen.applemusichud.ytmusic_open");
+        } else if (source == MusicPoller.LibrarySource.SOUNDCLOUD) {
+            msg = I18n.get("screen.applemusichud.soundcloud_not_connected", poller.getBridgePort());
+            btnLabel = I18n.get("screen.applemusichud.soundcloud_open");
         } else {
-            msgKey = poller.isLaunchingMusic()
+            msg = I18n.get(poller.isLaunchingMusic()
                 ? "screen.applemusichud.launching"
-                : "screen.applemusichud.not_running";
+                : "screen.applemusichud.not_running");
+            btnLabel = I18n.get("screen.applemusichud.launch");
         }
-        String msg = I18n.get(msgKey);
         graphics.text(this.font, msg, cx - this.font.width(msg) / 2, cy + 8, COLOR_MUTED, false);
 
         if (!poller.isLaunchingMusic()) {
             boolean hoverLaunch = isInside(mouseX, mouseY, launchBtnX, launchBtnY, launchBtnW, launchBtnH);
-            int btnColor = isSpotify
-                ? (hoverLaunch ? COLOR_SPOTIFY_HOVER : COLOR_SPOTIFY)
-                : (hoverLaunch ? COLOR_ACCENT_HOVER : COLOR_ACCENT);
+            int btnColor = brandColorFor(source, hoverLaunch);
             graphics.fill(launchBtnX, launchBtnY, launchBtnX + launchBtnW, launchBtnY + launchBtnH, btnColor);
-            String label = I18n.get(isSpotify ? "screen.applemusichud.spotify_connect" : "screen.applemusichud.launch");
-            graphics.text(this.font, label,
-                launchBtnX + (launchBtnW - this.font.width(label)) / 2,
+            graphics.text(this.font, btnLabel,
+                launchBtnX + (launchBtnW - this.font.width(btnLabel)) / 2,
                 launchBtnY + (launchBtnH - 8) / 2,
                 COLOR_TEXT, true);
         }
+    }
+
+    private static int brandColorFor(MusicPoller.LibrarySource source, boolean hover) {
+        return switch (source) {
+            case SPOTIFY -> hover ? COLOR_SPOTIFY_HOVER : COLOR_SPOTIFY;
+            case YOUTUBE_MUSIC -> hover ? COLOR_YT_MUSIC_HOVER : COLOR_YT_MUSIC;
+            case SOUNDCLOUD -> hover ? COLOR_SOUNDCLOUD_HOVER : COLOR_SOUNDCLOUD;
+            case APPLE_MUSIC -> hover ? COLOR_ACCENT_HOVER : COLOR_ACCENT;
+        };
+    }
+
+    private static String sourceTitle(MusicPoller.LibrarySource source) {
+        return switch (source) {
+            case SPOTIFY -> "Spotify";
+            case YOUTUBE_MUSIC -> "YT Music";
+            case SOUNDCLOUD -> "SoundCloud";
+            case APPLE_MUSIC -> "Apple Music";
+        };
+    }
+
+    private static String sourceSwitchLabel(MusicPoller.LibrarySource next) {
+        return switch (next) {
+            case SPOTIFY -> "Spotify";
+            case YOUTUBE_MUSIC -> "YT Music";
+            case SOUNDCLOUD -> "SoundCloud";
+            case APPLE_MUSIC -> "Music";
+        };
     }
 
     private void renderLibraryBody(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {

@@ -26,5 +26,9 @@
   "screen.applemusichud.spotify_not_connected": "Spotify не подключён",
   "screen.applemusichud.spotify_connect": "Подключить Spotify",
   "screen.applemusichud.spotify_connecting": "Ожидание входа в Spotify в браузере...",
-  "screen.applemusichud.spotify_need_client_id": "Укажите clientId в config/applemusichud-spotify.json"
+  "screen.applemusichud.spotify_need_client_id": "Укажите clientId в config/applemusichud-spotify.json",
+  "screen.applemusichud.ytmusic_not_connected": "Расширение YouTube Music не подключено (127.0.0.1:%s)",
+  "screen.applemusichud.ytmusic_open": "Открыть YouTube Music",
+  "screen.applemusichud.soundcloud_not_connected": "Расширение SoundCloud не подключено (127.0.0.1:%s)",
+  "screen.applemusichud.soundcloud_open": "Открыть SoundCloud"
 }
