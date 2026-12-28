@@ -159,15 +159,10 @@ fn sync_session(state: &Arc<SharedState>, session: &Session, force_art: bool) {
 
     if need_art {
         let thumb = props.Thumbnail().ok();
-        let state_clone = Arc::clone(state);
-        let key_clone = track_key;
-        std::thread::spawn(move || {
-            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            match thumb.and_then(|t| decode_and_save_png(&t, &state_clone.art_path).ok()) {
-                Some(()) => state_clone.emit(&format!("art{}{}", UNIT_SEP, key_clone)),
-                None => state_clone.emit(&format!("noart{}{}", UNIT_SEP, key_clone)),
-            }
-        });
+        match thumb.and_then(|t| decode_and_save_png(&t, &state.art_path).ok()) {
+            Some(()) => state.emit(&format!("art{}{}", UNIT_SEP, track_key)),
+            None => state.emit(&format!("noart{}{}", UNIT_SEP, track_key)),
+        }
     }
 }
 

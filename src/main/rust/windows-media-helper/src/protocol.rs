@@ -24,6 +24,7 @@ pub fn format_seconds(val: f64) -> String {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn make_track_key(app_id: &str, title: &str, artist: &str) -> String {
     format!("{}:{}:{}", sanitize(app_id), sanitize(title), sanitize(artist))
 }
@@ -48,6 +49,7 @@ pub fn format_track_line(
     .join(UNIT_SEP)
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn format_pos_line(track_key: &str, position_sec: f64) -> String {
     ["pos", track_key, &format_seconds(position_sec)].join(UNIT_SEP)
 }
