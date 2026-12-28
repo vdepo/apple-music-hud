@@ -1,0 +1,138 @@
+name: Release Universal JAR
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-helper:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile macOS Swift helper
+        run: |
+          mkdir -p native-out/native/macos
+          /usr/bin/swiftc -O -framework AppKit -framework ImageIO \
+            src/main/swift/apple-music-helper.swift \
+            -o native-out/native/macos/apple-music-helper
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-macos
+          path: native-out/
+
+  build-linux-helpers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: src/main/go/linux-media-helper/go.sum
+
+      - name: Test Linux MPRIS helper
+        working-directory: src/main/go/linux-media-helper
+        run: dbus-run-session -- go test -v ./...
+
+      - name: Compile Linux MPRIS helpers (amd64 + arm64)
+        working-directory: src/main/go/linux-media-helper
+        run: |
+          mkdir -p ../../../../native-out/native/linux
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" \
+            -o ../../../../native-out/native/linux/media-helper-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" \
+            -o ../../../../native-out/native/linux/media-helper-arm64 .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-linux
+          path: native-out/
+
+  build-windows-helper:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test and compile Windows SMTC helper
+        working-directory: src/main/rust/windows-media-helper
+        shell: pwsh
+        run: |
+          cargo test
+          cargo build --release
+          New-Item -ItemType Directory -Force -Path ..\..\..\..\native-out\native\windows | Out-Null
+          Copy-Item target\release\windows-media-helper.exe ..\..\..\..\native-out\native\windows\media-helper.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-windows
+          path: native-out/
+
+  package:
+    needs: [build-macos-helper, build-linux-helpers, build-windows-helper]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: build/generated-native
+          merge-multiple: true
+
+      - name: Run checks
+        run: ./check.sh
+
+      - name: Package universal JAR
+        run: |
+          chmod +x build/generated-native/native/macos/apple-music-helper \
+            build/generated-native/native/linux/media-helper-amd64 \
+            build/generated-native/native/linux/media-helper-arm64
+          ./gradlew build --no-daemon \
+            -x compileMacHelper \
+            -x compileLinuxHelperAmd64 \
+            -x compileLinuxHelperArm64 \
+            -x compileWindowsHelper
+
+      - name: Verify all 3 OS helpers bundled
+        run: |
+          JAR=$(ls build/libs/apple-music-hud-*.jar | grep -v sources | head -n 1)
+          echo "Checking $JAR"
+          jar tf "$JAR" | grep -q "native/macos/apple-music-helper"
+          jar tf "$JAR" | grep -q "native/linux/media-helper-amd64"
+          jar tf "$JAR" | grep -q "native/linux/media-helper-arm64"
+          jar tf "$JAR" | grep -q "native/windows/media-helper.exe"
+          ls -lh "$JAR"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-jar
+          path: build/libs/apple-music-hud-*.jar
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          JAR=$(ls build/libs/apple-music-hud-*.jar | grep -v sources | head -n 1)
+          PRERELEASE_FLAG=""
+          if echo "$TAG" | grep -qE "alpha|beta|rc"; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$TAG" "$JAR" \
+            --title "$TAG" \
+            --generate-notes \
+            $PRERELEASE_FLAG
