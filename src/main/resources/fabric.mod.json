@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "applemusichud",
+  "version": "${version}",
+  "name": "Apple Music HUD",
+  "description": "Displays the currently playing Apple Music (Music.app) track in the top-left corner in the style of the vanilla Music Toast, with hover playback controls.",
+  "icon": "assets/applemusichud/icon.png",
+  "authors": [
+    "depo"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.applemusichud.AppleMusicHudMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "~26.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

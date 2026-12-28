@@ -1,0 +1,558 @@
+package com.applemusichud;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class MusicPoller {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final String HELPER_RESOURCE = "/native/macos/apple-music-helper";
+    private static final String UNIT_SEP = "\u001F";
+
+    private final ArtworkTextureManager artworkManager;
+    private final LibraryArtworkCache libraryArtworkCache;
+    private final AtomicReference<TrackState> state = new AtomicReference<>(TrackState.EMPTY);
+    private final AtomicBoolean stopping = new AtomicBoolean(false);
+    private final AtomicBoolean windowActive = new AtomicBoolean(true);
+
+    private volatile boolean musicClosed;
+    private volatile boolean launchingMusic;
+    private volatile int volume = 50;
+    private volatile int lastSentVolume = -1;
+    private volatile long lastVolumeWriteMs;
+    private volatile boolean loadingPlaylists;
+    private volatile List<PlaylistItem> playlists = List.of();
+    private volatile String loadingTracksPlaylistId;
+    private final Map<String, List<LibraryTrackItem>> tracksCache = new ConcurrentHashMap<>();
+
+    private volatile boolean loadingAlbums;
+    private volatile List<AlbumItem> albums = List.of();
+    private volatile String loadingAlbumTracksName;
+    private final Map<String, List<LibraryTrackItem>> albumTracksCache = new ConcurrentHashMap<>();
+    private volatile boolean loadingAllTracks;
+    private volatile List<LibraryTrackItem> allTracks = List.of();
+
+    private List<PlaylistItem> pendingPlaylists;
+    private String pendingTracksPlaylistId;
+    private List<LibraryTrackItem> pendingTracks;
+
+    private List<AlbumItem> pendingAlbums;
+    private String pendingAlbumTracksName;
+    private List<LibraryTrackItem> pendingAlbumTracks;
+    private List<LibraryTrackItem> pendingAllTracks;
+    private final Path helperBinPath;
+    private final Path artPngPath;
+    private final boolean isMac;
+
+    private volatile Process helperProcess;
+    private volatile BufferedWriter helperStdin;
+    private Thread readerThread;
+
+    public MusicPoller(ArtworkTextureManager artworkManager, LibraryArtworkCache libraryArtworkCache) {
+        this.artworkManager = artworkManager;
+        this.libraryArtworkCache = libraryArtworkCache;
+        this.isMac = System.getProperty("os.name", "").toLowerCase().contains("mac");
+        Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
+        this.helperBinPath = tmp.resolve("apple-music-hud-helper");
+        this.artPngPath = tmp.resolve("apple-music-hud-art.png");
+    }
+
+    public void start() {
+        if (!isMac) {
+            LOGGER.info("Apple Music HUD: non-macOS platform detected, helper disabled.");
+            return;
+        }
+        readerThread = new Thread(this::runHelperLoop, "apple-music-hud-events");
+        readerThread.setDaemon(true);
+        readerThread.start();
+    }
+
+    public TrackState getState() {
+        return state.get();
+    }
+
+    public void setWindowActive(boolean active) {
+        boolean prev = windowActive.getAndSet(active);
+        if (!prev && active) {
+            sendHelperCommand("sync");
+        }
+    }
+
+    public void playPause() {
+        sendHelperCommand("playpause");
+    }
+
+    public void nextTrack() {
+        sendHelperCommand("next");
+    }
+
+    public void previousTrack() {
+        sendHelperCommand("prev");
+    }
+
+    public boolean isMusicClosed() {
+        return musicClosed;
+    }
+
+    public boolean isLaunchingMusic() {
+        return launchingMusic;
+    }
+
+    public boolean isLoadingPlaylists() {
+        return loadingPlaylists;
+    }
+
+    public List<PlaylistItem> getPlaylists() {
+        return playlists;
+    }
+
+    public boolean isLoadingTracks(String playlistId) {
+        return playlistId != null && playlistId.equals(loadingTracksPlaylistId);
+    }
+
+    public List<LibraryTrackItem> getCachedTracks(String playlistId) {
+        if (playlistId == null) {
+            return null;
+        }
+        return tracksCache.get(playlistId);
+    }
+
+    public void requestPlaylists(boolean force) {
+        if (!force && !playlists.isEmpty() && !musicClosed) {
+            return;
+        }
+        if (force) {
+            tracksCache.clear();
+        }
+        loadingPlaylists = true;
+        sendHelperCommand("playlists");
+    }
+
+    public void requestTracks(String playlistId, boolean force) {
+        if (playlistId == null || playlistId.isEmpty()) {
+            return;
+        }
+        if (!force && tracksCache.containsKey(playlistId)) {
+            return;
+        }
+        loadingTracksPlaylistId = playlistId;
+        sendHelperCommand("tracks" + UNIT_SEP + playlistId);
+    }
+
+    public void launchMusic() {
+        launchingMusic = true;
+        loadingPlaylists = true;
+        sendHelperCommand("launch");
+    }
+
+    public void playPlaylist(String playlistId, boolean shuffle) {
+        if (playlistId == null || playlistId.isEmpty()) {
+            return;
+        }
+        sendHelperCommand((shuffle ? "play_playlist_shuffle" : "play_playlist") + UNIT_SEP + playlistId);
+    }
+
+    public void playTrack(String playlistId, String trackId) {
+        if (playlistId == null || playlistId.isEmpty() || trackId == null || trackId.isEmpty()) {
+            return;
+        }
+        sendHelperCommand("play_track" + UNIT_SEP + playlistId + UNIT_SEP + trackId);
+    }
+
+    public boolean isLoadingAlbums() {
+        return loadingAlbums;
+    }
+
+    public List<AlbumItem> getAlbums() {
+        return albums;
+    }
+
+    public boolean isLoadingAlbumTracks(String albumName) {
+        return albumName != null && albumName.equals(loadingAlbumTracksName);
+    }
+
+    public List<LibraryTrackItem> getCachedAlbumTracks(String albumName) {
+        if (albumName == null) {
+            return null;
+        }
+        return albumTracksCache.get(albumName);
+    }
+
+    public void requestAlbums(boolean force) {
+        if (!force && !albums.isEmpty() && !musicClosed) {
+            return;
+        }
+        if (force) {
+            albumTracksCache.clear();
+        }
+        loadingAlbums = true;
+        sendHelperCommand("albums");
+    }
+
+    public void requestAlbumTracks(String albumName, boolean force) {
+        if (albumName == null || albumName.isEmpty()) {
+            return;
+        }
+        if (!force && albumTracksCache.containsKey(albumName)) {
+            return;
+        }
+        loadingAlbumTracksName = albumName;
+        sendHelperCommand("album_tracks" + UNIT_SEP + albumName);
+    }
+
+    public boolean isLoadingAllTracks() {
+        return loadingAllTracks;
+    }
+
+    public List<LibraryTrackItem> getAllTracks() {
+        return allTracks;
+    }
+
+    public void requestAllTracks(boolean force) {
+        if (!force && !allTracks.isEmpty() && !musicClosed) {
+            return;
+        }
+        loadingAllTracks = true;
+        sendHelperCommand("all_tracks");
+    }
+
+    public void playAlbum(String albumName, boolean shuffle) {
+        if (albumName == null || albumName.isEmpty()) {
+            return;
+        }
+        sendHelperCommand((shuffle ? "play_album_shuffle" : "play_album") + UNIT_SEP + albumName);
+    }
+
+    public void playLibraryTrack(String trackId, String albumName) {
+        if (trackId == null || trackId.isEmpty()) {
+            return;
+        }
+        String alb = albumName == null ? "" : albumName;
+        sendHelperCommand("play_lib_track" + UNIT_SEP + trackId + UNIT_SEP + alb);
+    }
+
+    public void requestTrackArtwork(String playlistId, String trackId, String artKey) {
+        if (trackId == null || trackId.isEmpty() || artKey == null || artKey.isEmpty()) {
+            return;
+        }
+        libraryArtworkCache.markRequested(artKey);
+        String pid = playlistId == null ? "" : playlistId;
+        sendHelperCommand("track_art" + UNIT_SEP + pid + UNIT_SEP + trackId + UNIT_SEP + artKey);
+    }
+
+    public int getVolume() {
+        return volume;
+    }
+
+    public void requestVolume() {
+        sendHelperCommand("get_volume");
+    }
+
+    public void setVolume(int vol, boolean force) {
+        int clamped = Math.max(0, Math.min(100, vol));
+        volume = clamped;
+        long now = System.currentTimeMillis();
+        if (force || (clamped != lastSentVolume && now - lastVolumeWriteMs >= 40L)) {
+            if (clamped != lastSentVolume || force) {
+                lastSentVolume = clamped;
+                lastVolumeWriteMs = now;
+                sendHelperCommand("set_volume" + UNIT_SEP + clamped);
+            }
+        }
+    }
+
+    private void sendHelperCommand(String cmd) {
+        BufferedWriter writer = helperStdin;
+        if (writer == null) {
+            return;
+        }
+        synchronized (writer) {
+            try {
+                writer.write(cmd);
+                writer.newLine();
+                writer.flush();
+            } catch (IOException e) {
+                LOGGER.debug("Failed to send command to Apple Music helper: {}", cmd, e);
+            }
+        }
+    }
+
+    private void runHelperLoop() {
+        int restarts = 0;
+        while (!stopping.get() && restarts < 3) {
+            try {
+                extractHelper();
+                ProcessBuilder pb = new ProcessBuilder(
+                    helperBinPath.toAbsolutePath().toString(),
+                    artPngPath.toAbsolutePath().toString()
+                );
+                pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+                Process proc = pb.start();
+                helperProcess = proc;
+                helperStdin = new BufferedWriter(new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
+
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while (!stopping.get() && (line = reader.readLine()) != null) {
+                        handleEventLine(line);
+                    }
+                }
+                int code = proc.waitFor();
+                if (!stopping.get()) {
+                    restarts++;
+                    LOGGER.warn("Apple Music HUD helper exited with code {}, restarting ({}/3)", code, restarts);
+                    Thread.sleep(500L);
+                }
+            } catch (Exception e) {
+                if (!stopping.get()) {
+                    restarts++;
+                    LOGGER.warn("Apple Music HUD helper failed ({}/3)", restarts, e);
+                }
+            }
+        }
+    }
+
+    private void extractHelper() throws IOException {
+        try (InputStream in = MusicPoller.class.getResourceAsStream(HELPER_RESOURCE)) {
+            if (in == null) {
+                throw new IOException("Missing native helper resource: " + HELPER_RESOURCE);
+            }
+            Files.copy(in, helperBinPath, StandardCopyOption.REPLACE_EXISTING);
+            Files.setPosixFilePermissions(helperBinPath, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+    }
+
+    private void handleEventLine(String line) {
+        if (line.isEmpty() || "stopped".equals(line)) {
+            if (state.get().hasTrack()) {
+                state.set(TrackState.EMPTY);
+            }
+            return;
+        }
+
+        String[] parts = line.split(UNIT_SEP, -1);
+        String kind = parts[0];
+
+        if ("playing".equals(kind) || "paused".equals(kind)) {
+            if (parts.length < 6) {
+                return;
+            }
+            String trackKey = parts[1];
+            String title = parts[2];
+            String artist = parts[3];
+            double duration = parseDouble(parts[4]);
+            double position = parseDouble(parts[5]);
+            if (title.isEmpty()) {
+                state.set(TrackState.EMPTY);
+                return;
+            }
+            boolean isPlaying = "playing".equals(kind);
+            TrackState prev = state.get();
+            boolean sameTrack = prev.hasTrack() && trackKey.equals(prev.trackId());
+            if (duration <= 0.0 && sameTrack) {
+                duration = prev.durationSeconds();
+            }
+            if (position < 0.0) {
+                position = sameTrack ? prev.currentPositionSeconds() : 0.0;
+            }
+            state.set(new TrackState(true, isPlaying, trackKey, title, artist, duration, position, System.nanoTime()));
+        } else if ("pos".equals(kind) && parts.length >= 3) {
+            String trackKey = parts[1];
+            double position = parseDouble(parts[2]);
+            state.updateAndGet(prev -> (prev.hasTrack() && trackKey.equals(prev.trackId())) ? prev.withPosition(position) : prev);
+        } else if ("art".equals(kind) && parts.length >= 2) {
+            loadArtwork(parts[1]);
+        } else if ("noart".equals(kind) && parts.length >= 2) {
+            artworkManager.clearArtwork(parts[1]);
+        } else if ("pl_closed".equals(kind)) {
+            musicClosed = true;
+            launchingMusic = false;
+            loadingPlaylists = false;
+            loadingAlbums = false;
+            loadingTracksPlaylistId = null;
+            loadingAlbumTracksName = null;
+            loadingAllTracks = false;
+            playlists = List.of();
+            albums = List.of();
+            allTracks = List.of();
+            tracksCache.clear();
+            albumTracksCache.clear();
+        } else if ("pl_begin".equals(kind)) {
+            musicClosed = false;
+            launchingMusic = false;
+            pendingPlaylists = new ArrayList<>();
+        } else if ("pl".equals(kind) && parts.length >= 3) {
+            if (pendingPlaylists != null) {
+                pendingPlaylists.add(new PlaylistItem(parts[1], parts[2]));
+            }
+        } else if ("pl_end".equals(kind)) {
+            if (pendingPlaylists != null) {
+                playlists = Collections.unmodifiableList(pendingPlaylists);
+                pendingPlaylists = null;
+            }
+            loadingPlaylists = false;
+        } else if ("tr_begin".equals(kind) && parts.length >= 2) {
+            pendingTracksPlaylistId = parts[1];
+            pendingTracks = new ArrayList<>();
+        } else if ("tr".equals(kind) && parts.length >= 7) {
+            if (pendingTracks != null && parts[1].equals(pendingTracksPlaylistId)) {
+                pendingTracks.add(new LibraryTrackItem(parts[2], parts[3], parts[4], parts[5], parseDouble(parts[6])));
+            }
+        } else if ("tr_end".equals(kind) && parts.length >= 2) {
+            if (pendingTracks != null && parts[1].equals(pendingTracksPlaylistId)) {
+                tracksCache.put(parts[1], Collections.unmodifiableList(pendingTracks));
+            }
+            if (parts[1].equals(loadingTracksPlaylistId)) {
+                loadingTracksPlaylistId = null;
+            }
+            pendingTracksPlaylistId = null;
+            pendingTracks = null;
+        } else if ("alb_begin".equals(kind)) {
+            musicClosed = false;
+            launchingMusic = false;
+            pendingAlbums = new ArrayList<>();
+        } else if ("alb".equals(kind) && parts.length >= 3) {
+            if (pendingAlbums != null) {
+                pendingAlbums.add(new AlbumItem(parts[1], parts[2]));
+            }
+        } else if ("alb_end".equals(kind)) {
+            if (pendingAlbums != null) {
+                albums = Collections.unmodifiableList(pendingAlbums);
+                pendingAlbums = null;
+            }
+            loadingAlbums = false;
+        } else if ("atr_begin".equals(kind) && parts.length >= 2) {
+            pendingAlbumTracksName = parts[1];
+            pendingAlbumTracks = new ArrayList<>();
+        } else if ("atr".equals(kind) && parts.length >= 7) {
+            if (pendingAlbumTracks != null && parts[1].equals(pendingAlbumTracksName)) {
+                pendingAlbumTracks.add(new LibraryTrackItem(parts[2], parts[3], parts[4], parts[5], parseDouble(parts[6])));
+            }
+        } else if ("atr_end".equals(kind) && parts.length >= 2) {
+            if (pendingAlbumTracks != null && parts[1].equals(pendingAlbumTracksName)) {
+                albumTracksCache.put(parts[1], Collections.unmodifiableList(pendingAlbumTracks));
+            }
+            if (parts[1].equals(loadingAlbumTracksName)) {
+                loadingAlbumTracksName = null;
+            }
+            pendingAlbumTracksName = null;
+            pendingAlbumTracks = null;
+        } else if ("alltr_begin".equals(kind)) {
+            musicClosed = false;
+            launchingMusic = false;
+            pendingAllTracks = new ArrayList<>();
+        } else if ("alltr".equals(kind) && parts.length >= 6) {
+            if (pendingAllTracks != null) {
+                pendingAllTracks.add(new LibraryTrackItem(parts[1], parts[2], parts[3], parts[4], parseDouble(parts[5])));
+            }
+        } else if ("alltr_end".equals(kind)) {
+            if (pendingAllTracks != null) {
+                allTracks = Collections.unmodifiableList(pendingAllTracks);
+                pendingAllTracks = null;
+            }
+            loadingAllTracks = false;
+        } else if ("libart".equals(kind) && parts.length >= 3) {
+            loadLibraryArtwork(parts[1], parts[2]);
+        } else if ("nolibart".equals(kind) && parts.length >= 2) {
+            libraryArtworkCache.markMissing(parts[1]);
+        } else if ("vol".equals(kind) && parts.length >= 2) {
+            if (System.currentTimeMillis() - lastVolumeWriteMs > 350L) {
+                try {
+                    int parsed = Integer.parseInt(parts[1].trim());
+                    if (parsed >= 0 && parsed <= 100) {
+                        volume = parsed;
+                        lastSentVolume = parsed;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+    }
+
+    private void loadLibraryArtwork(String artKey, String base64Png) {
+        try {
+            byte[] pngBytes = Base64.getDecoder().decode(base64Png);
+            if (pngBytes.length == 0) {
+                libraryArtworkCache.markMissing(artKey);
+                return;
+            }
+            NativeImage image = NativeImage.read(pngBytes);
+            libraryArtworkCache.submitPending(artKey, image);
+        } catch (Exception e) {
+            LOGGER.debug("Failed to decode library track artwork", e);
+            libraryArtworkCache.markMissing(artKey);
+        }
+    }
+
+    private void loadArtwork(String trackKey) {
+        try {
+            if (!Files.exists(artPngPath)) {
+                artworkManager.clearArtwork(trackKey);
+                return;
+            }
+            byte[] pngBytes = Files.readAllBytes(artPngPath);
+            if (pngBytes.length == 0) {
+                artworkManager.clearArtwork(trackKey);
+                return;
+            }
+            NativeImage image = NativeImage.read(pngBytes);
+            artworkManager.submitPendingArtwork(trackKey, image);
+        } catch (IOException e) {
+            LOGGER.debug("Failed to read Apple Music artwork PNG", e);
+            artworkManager.clearArtwork(trackKey);
+        }
+    }
+
+    private static double parseDouble(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return 0.0;
+        }
+        try {
+            return Double.parseDouble(raw.trim().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return 0.0;
+        }
+    }
+
+    public void shutdown() {
+        stopping.set(true);
+        BufferedWriter writer = helperStdin;
+        helperStdin = null;
+        if (writer != null) {
+            try {
+                writer.close();
+            } catch (IOException ignored) {
+            }
+        }
+        Process proc = helperProcess;
+        helperProcess = null;
+        if (proc != null && proc.isAlive()) {
+            proc.destroy();
+        }
+        try {
+            Files.deleteIfExists(artPngPath);
+            Files.deleteIfExists(helperBinPath);
+        } catch (IOException ignored) {
+        }
+    }
+}
