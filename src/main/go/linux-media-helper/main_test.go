@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/prop"
@@ -164,13 +165,22 @@ func TestMPRISIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out bytes.Buffer
-	h := newHelper(clientConn, dstArt, &out)
+	out := &syncBuffer{}
+	h := newHelper(clientConn, dstArt, out)
 	h.syncState()
 	h.handleCommand("playpause")
 	h.handleCommand("next")
 	h.handleCommand("prev")
 	h.handleCommand("set_volume" + unitSep + "50")
+
+	// Wait for async artwork fetch to finish before t.TempDir() cleanup
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(out.String(), "art"+unitSep) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	lines := out.String()
 	if !strings.Contains(lines, "playing"+unitSep) || !strings.Contains(lines, "Test Track") {
@@ -179,9 +189,29 @@ func TestMPRISIntegration(t *testing.T) {
 	if !strings.Contains(lines, "vol"+unitSep+"75") {
 		t.Fatalf("expected vol 75 in output, got:\n%s", lines)
 	}
+	if !strings.Contains(lines, "art"+unitSep) {
+		t.Fatalf("expected art line in output, got:\n%s", lines)
+	}
 	mp.mu.Lock()
 	defer mp.mu.Unlock()
 	if mp.playPaused != 1 || mp.nextCalled != 1 || mp.prevCalled != 1 {
 		t.Fatalf("expected player calls 1/1/1, got %d/%d/%d", mp.playPaused, mp.nextCalled, mp.prevCalled)
 	}
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
 }
