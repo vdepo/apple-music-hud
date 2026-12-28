@@ -60,12 +60,18 @@ public final class MusicPoller {
         }
     }
 
+    public enum LibrarySource {
+        APPLE_MUSIC, SPOTIFY
+    }
+
     private final ArtworkTextureManager artworkManager;
     private final LibraryArtworkCache libraryArtworkCache;
+    private final SpotifyService spotifyService;
     private final AtomicReference<TrackState> state = new AtomicReference<>(TrackState.EMPTY);
     private final AtomicBoolean stopping = new AtomicBoolean(false);
     private final AtomicBoolean windowActive = new AtomicBoolean(true);
 
+    private volatile LibrarySource librarySource;
     private volatile boolean musicClosed;
     private volatile boolean launchingMusic;
     private volatile int volume = 50;
@@ -103,17 +109,59 @@ public final class MusicPoller {
         this.artworkManager = artworkManager;
         this.libraryArtworkCache = libraryArtworkCache;
         this.helperSpec = HelperSpec.detect();
+        this.spotifyService = new SpotifyService();
+        if (helperSpec.supportsLibrary() && !"spotify".equalsIgnoreCase(spotifyService.getPreferredSource())) {
+            this.librarySource = LibrarySource.APPLE_MUSIC;
+        } else {
+            this.librarySource = LibrarySource.SPOTIFY;
+        }
         Path tmp = Path.of(System.getProperty("java.io.tmpdir"));
         this.helperBinPath = tmp.resolve(helperSpec.binFileName());
         this.artPngPath = tmp.resolve("apple-music-hud-art.png");
     }
 
     public boolean supportsLibrary() {
-        return helperSpec.supportsLibrary();
+        return true;
     }
 
     public boolean supportsVolume() {
-        return helperSpec.supportsVolume();
+        return helperSpec.supportsVolume() || (librarySource == LibrarySource.SPOTIFY && spotifyService.isConnected());
+    }
+
+    public boolean isSpotifySource() {
+        return librarySource == LibrarySource.SPOTIFY;
+    }
+
+    public boolean canSwitchLibrarySource() {
+        return helperSpec.supportsLibrary();
+    }
+
+    public String getSpotifyStatusHint() {
+        return spotifyService.getStatusHint();
+    }
+
+    public void toggleLibrarySource() {
+        if (!canSwitchLibrarySource()) {
+            return;
+        }
+        librarySource = (librarySource == LibrarySource.APPLE_MUSIC)
+            ? LibrarySource.SPOTIFY
+            : LibrarySource.APPLE_MUSIC;
+        spotifyService.setPreferredSource(librarySource == LibrarySource.SPOTIFY ? "spotify" : "apple_music");
+        clearLibraryState();
+    }
+
+    private void clearLibraryState() {
+        playlists = List.of();
+        albums = List.of();
+        allTracks = List.of();
+        tracksCache.clear();
+        albumTracksCache.clear();
+        loadingPlaylists = false;
+        loadingAlbums = false;
+        loadingAllTracks = false;
+        loadingTracksPlaylistId = null;
+        loadingAlbumTracksName = null;
     }
 
     public void start() {
@@ -151,10 +199,16 @@ public final class MusicPoller {
     }
 
     public boolean isMusicClosed() {
+        if (librarySource == LibrarySource.SPOTIFY) {
+            return !spotifyService.isConnected();
+        }
         return musicClosed;
     }
 
     public boolean isLaunchingMusic() {
+        if (librarySource == LibrarySource.SPOTIFY) {
+            return spotifyService.isLoggingIn();
+        }
         return launchingMusic;
     }
 
@@ -178,11 +232,22 @@ public final class MusicPoller {
     }
 
     public void requestPlaylists(boolean force) {
-        if (!force && !playlists.isEmpty() && !musicClosed) {
+        if (!force && !playlists.isEmpty() && !isMusicClosed()) {
             return;
         }
         if (force) {
             tracksCache.clear();
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            if (!spotifyService.isConnected()) return;
+            loadingPlaylists = true;
+            spotifyService.fetchPlaylists(list -> {
+                if (librarySource == LibrarySource.SPOTIFY) {
+                    playlists = list;
+                    loadingPlaylists = false;
+                }
+            });
+            return;
         }
         loadingPlaylists = true;
         sendHelperCommand("playlists");
@@ -195,11 +260,28 @@ public final class MusicPoller {
         if (!force && tracksCache.containsKey(playlistId)) {
             return;
         }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            if (!spotifyService.isConnected()) return;
+            loadingTracksPlaylistId = playlistId;
+            spotifyService.fetchPlaylistTracks(playlistId, list -> {
+                if (librarySource == LibrarySource.SPOTIFY) {
+                    tracksCache.put(playlistId, list);
+                    if (playlistId.equals(loadingTracksPlaylistId)) {
+                        loadingTracksPlaylistId = null;
+                    }
+                }
+            });
+            return;
+        }
         loadingTracksPlaylistId = playlistId;
         sendHelperCommand("tracks" + UNIT_SEP + playlistId);
     }
 
     public void launchMusic() {
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.startLogin(() -> requestPlaylists(true));
+            return;
+        }
         launchingMusic = true;
         loadingPlaylists = true;
         sendHelperCommand("launch");
@@ -209,11 +291,19 @@ public final class MusicPoller {
         if (playlistId == null || playlistId.isEmpty()) {
             return;
         }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.playPlaylist(playlistId, shuffle);
+            return;
+        }
         sendHelperCommand((shuffle ? "play_playlist_shuffle" : "play_playlist") + UNIT_SEP + playlistId);
     }
 
     public void playTrack(String playlistId, String trackId) {
         if (playlistId == null || playlistId.isEmpty() || trackId == null || trackId.isEmpty()) {
+            return;
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.playTrack(playlistId, trackId);
             return;
         }
         sendHelperCommand("play_track" + UNIT_SEP + playlistId + UNIT_SEP + trackId);
@@ -239,11 +329,22 @@ public final class MusicPoller {
     }
 
     public void requestAlbums(boolean force) {
-        if (!force && !albums.isEmpty() && !musicClosed) {
+        if (!force && !albums.isEmpty() && !isMusicClosed()) {
             return;
         }
         if (force) {
             albumTracksCache.clear();
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            if (!spotifyService.isConnected()) return;
+            loadingAlbums = true;
+            spotifyService.fetchAlbums(list -> {
+                if (librarySource == LibrarySource.SPOTIFY) {
+                    albums = list;
+                    loadingAlbums = false;
+                }
+            });
+            return;
         }
         loadingAlbums = true;
         sendHelperCommand("albums");
@@ -254,6 +355,19 @@ public final class MusicPoller {
             return;
         }
         if (!force && albumTracksCache.containsKey(albumName)) {
+            return;
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            if (!spotifyService.isConnected()) return;
+            loadingAlbumTracksName = albumName;
+            spotifyService.fetchAlbumTracks(albumName, list -> {
+                if (librarySource == LibrarySource.SPOTIFY) {
+                    albumTracksCache.put(albumName, list);
+                    if (albumName.equals(loadingAlbumTracksName)) {
+                        loadingAlbumTracksName = null;
+                    }
+                }
+            });
             return;
         }
         loadingAlbumTracksName = albumName;
@@ -269,7 +383,18 @@ public final class MusicPoller {
     }
 
     public void requestAllTracks(boolean force) {
-        if (!force && !allTracks.isEmpty() && !musicClosed) {
+        if (!force && !allTracks.isEmpty() && !isMusicClosed()) {
+            return;
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            if (!spotifyService.isConnected()) return;
+            loadingAllTracks = true;
+            spotifyService.fetchAllTracks(list -> {
+                if (librarySource == LibrarySource.SPOTIFY) {
+                    allTracks = list;
+                    loadingAllTracks = false;
+                }
+            });
             return;
         }
         loadingAllTracks = true;
@@ -280,11 +405,19 @@ public final class MusicPoller {
         if (albumName == null || albumName.isEmpty()) {
             return;
         }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.playAlbum(albumName, shuffle);
+            return;
+        }
         sendHelperCommand((shuffle ? "play_album_shuffle" : "play_album") + UNIT_SEP + albumName);
     }
 
     public void playLibraryTrack(String trackId, String albumName) {
         if (trackId == null || trackId.isEmpty()) {
+            return;
+        }
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.playLibraryTrack(trackId, albumName);
             return;
         }
         String alb = albumName == null ? "" : albumName;
@@ -296,6 +429,10 @@ public final class MusicPoller {
             return;
         }
         libraryArtworkCache.markRequested(artKey);
+        if (librarySource == LibrarySource.SPOTIFY) {
+            spotifyService.fetchArtwork(artKey, libraryArtworkCache);
+            return;
+        }
         String pid = playlistId == null ? "" : playlistId;
         sendHelperCommand("track_art" + UNIT_SEP + pid + UNIT_SEP + trackId + UNIT_SEP + artKey);
     }
@@ -316,7 +453,11 @@ public final class MusicPoller {
             if (clamped != lastSentVolume || force) {
                 lastSentVolume = clamped;
                 lastVolumeWriteMs = now;
-                sendHelperCommand("set_volume" + UNIT_SEP + clamped);
+                if (librarySource == LibrarySource.SPOTIFY && spotifyService.isConnected() && !helperSpec.supportsVolume()) {
+                    spotifyService.setVolume(clamped);
+                } else {
+                    sendHelperCommand("set_volume" + UNIT_SEP + clamped);
+                }
             }
         }
     }
@@ -579,6 +720,7 @@ public final class MusicPoller {
 
     public void shutdown() {
         stopping.set(true);
+        spotifyService.shutdown();
         BufferedWriter writer = helperStdin;
         helperStdin = null;
         if (writer != null) {

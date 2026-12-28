@@ -22,5 +22,9 @@
   "screen.applemusichud.select_album": "Выберите альбом",
   "screen.applemusichud.tab_songs": "Треки",
   "screen.applemusichud.all_songs": "Все треки",
-  "screen.applemusichud.songs_hint": "Ищите по названию, артисту или альбому в поиске сверху"
+  "screen.applemusichud.songs_hint": "Ищите по названию, артисту или альбому в поиске сверху",
+  "screen.applemusichud.spotify_not_connected": "Spotify не подключён",
+  "screen.applemusichud.spotify_connect": "Подключить Spotify",
+  "screen.applemusichud.spotify_connecting": "Ожидание входа в Spotify в браузере...",
+  "screen.applemusichud.spotify_need_client_id": "Укажите clientId в config/applemusichud-spotify.json"
 }

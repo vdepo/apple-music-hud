@@ -30,6 +30,8 @@ public final class MusicLibraryScreen extends Screen {
     private static final int COLOR_DIVIDER = 0xFF282834;
     private static final int COLOR_ACCENT = 0xFFFA233B;
     private static final int COLOR_ACCENT_HOVER = 0xFFFF3B52;
+    private static final int COLOR_SPOTIFY = 0xFF1DB954;
+    private static final int COLOR_SPOTIFY_HOVER = 0xFF1ED760;
     private static final int COLOR_ROW_HOVER = 0x22FFFFFF;
     private static final int COLOR_ROW_SELECTED = 0x33FA233B;
     private static final int COLOR_BTN_BG = 0x24FFFFFF;
@@ -88,6 +90,7 @@ public final class MusicLibraryScreen extends Screen {
 
     // Button rects
     private int refreshBtnX, refreshBtnY, refreshBtnW, refreshBtnH;
+    private int sourceBtnX, sourceBtnY, sourceBtnW, sourceBtnH;
     private int closeBtnX, closeBtnY, closeBtnW, closeBtnH;
     private int playAllBtnX, playAllBtnY, playAllBtnW, playAllBtnH;
     private int shuffleBtnX, shuffleBtnY, shuffleBtnW, shuffleBtnH;
@@ -136,6 +139,11 @@ public final class MusicLibraryScreen extends Screen {
         refreshBtnH = 16;
         refreshBtnX = closeBtnX - refreshBtnW - 4;
         refreshBtnY = panelY + 7;
+
+        sourceBtnW = 62;
+        sourceBtnH = 16;
+        sourceBtnX = panelX + 94;
+        sourceBtnY = panelY + 7;
 
         int searchW = Math.max(90, Math.min(156, panelW - 185));
         int searchX = refreshBtnX - searchW - 6;
@@ -247,10 +255,22 @@ public final class MusicLibraryScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelW, panelY + panelH, COLOR_PANEL_BG);
 
         // Header
+        boolean isSpotify = poller.isSpotifySource();
+        int brandColor = isSpotify ? COLOR_SPOTIFY : COLOR_ACCENT;
         graphics.fill(panelX, panelY, panelX + panelW, panelY + HEADER_H, COLOR_HEADER_BG);
         graphics.fill(panelX, panelY + HEADER_H - 1, panelX + panelW, panelY + HEADER_H, COLOR_DIVIDER);
-        graphics.fill(panelX + 10, panelY + 10, panelX + 13, panelY + 20, COLOR_ACCENT);
-        graphics.text(this.font, "Apple Music", panelX + 18, panelY + 11, COLOR_TEXT, true);
+        graphics.fill(panelX + 10, panelY + 10, panelX + 13, panelY + 20, brandColor);
+        graphics.text(this.font, isSpotify ? "Spotify" : "Apple Music", panelX + 18, panelY + 11, COLOR_TEXT, true);
+
+        if (poller.canSwitchLibrarySource()) {
+            boolean hoverSrc = isInside(mouseX, mouseY, sourceBtnX, sourceBtnY, sourceBtnW, sourceBtnH);
+            graphics.fill(sourceBtnX, sourceBtnY, sourceBtnX + sourceBtnW, sourceBtnY + sourceBtnH,
+                hoverSrc ? COLOR_BTN_HOVER : COLOR_BTN_BG);
+            String switchLabel = isSpotify ? "Music" : "Spotify";
+            graphics.text(this.font, switchLabel,
+                sourceBtnX + (sourceBtnW - this.font.width(switchLabel)) / 2,
+                sourceBtnY + 4, COLOR_MUTED, false);
+        }
 
         // Refresh & Close buttons
         boolean hoverRefresh = isInside(mouseX, mouseY, refreshBtnX, refreshBtnY, refreshBtnW, refreshBtnH);
@@ -285,16 +305,31 @@ public final class MusicLibraryScreen extends Screen {
 
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, MUSIC_NOTES_ICON, cx - 8, cy - 14, 16, 16);
 
-        String msg = I18n.get(poller.isLaunchingMusic()
-            ? "screen.applemusichud.launching"
-            : "screen.applemusichud.not_running");
+        boolean isSpotify = poller.isSpotifySource();
+        String msgKey;
+        if (isSpotify) {
+            if (poller.isLaunchingMusic()) {
+                msgKey = "screen.applemusichud.spotify_connecting";
+            } else if ("clientId".equals(poller.getSpotifyStatusHint())) {
+                msgKey = "screen.applemusichud.spotify_need_client_id";
+            } else {
+                msgKey = "screen.applemusichud.spotify_not_connected";
+            }
+        } else {
+            msgKey = poller.isLaunchingMusic()
+                ? "screen.applemusichud.launching"
+                : "screen.applemusichud.not_running";
+        }
+        String msg = I18n.get(msgKey);
         graphics.text(this.font, msg, cx - this.font.width(msg) / 2, cy + 8, COLOR_MUTED, false);
 
         if (!poller.isLaunchingMusic()) {
             boolean hoverLaunch = isInside(mouseX, mouseY, launchBtnX, launchBtnY, launchBtnW, launchBtnH);
-            graphics.fill(launchBtnX, launchBtnY, launchBtnX + launchBtnW, launchBtnY + launchBtnH,
-                hoverLaunch ? COLOR_ACCENT_HOVER : COLOR_ACCENT);
-            String label = I18n.get("screen.applemusichud.launch");
+            int btnColor = isSpotify
+                ? (hoverLaunch ? COLOR_SPOTIFY_HOVER : COLOR_SPOTIFY)
+                : (hoverLaunch ? COLOR_ACCENT_HOVER : COLOR_ACCENT);
+            graphics.fill(launchBtnX, launchBtnY, launchBtnX + launchBtnW, launchBtnY + launchBtnH, btnColor);
+            String label = I18n.get(isSpotify ? "screen.applemusichud.spotify_connect" : "screen.applemusichud.launch");
             graphics.text(this.font, label,
                 launchBtnX + (launchBtnW - this.font.width(label)) / 2,
                 launchBtnY + (launchBtnH - 8) / 2,
@@ -680,6 +715,24 @@ public final class MusicLibraryScreen extends Screen {
         if (isInside(mx, my, closeBtnX, closeBtnY, closeBtnW, closeBtnH)) {
             playClick();
             onClose();
+            return true;
+        }
+        if (poller.canSwitchLibrarySource() && isInside(mx, my, sourceBtnX, sourceBtnY, sourceBtnW, sourceBtnH)) {
+            playClick();
+            poller.toggleLibrarySource();
+            selectedPlaylistId = null;
+            selectedPlaylistName = "";
+            selectedAlbumName = null;
+            sidebarScroll = 0;
+            trackScroll = 0;
+            libraryArtworkCache.clearRequestedOnRefresh();
+            if (activeTab == SidebarTab.PLAYLISTS) {
+                poller.requestPlaylists(true);
+            } else if (activeTab == SidebarTab.ALBUMS) {
+                poller.requestAlbums(true);
+            } else {
+                poller.requestAllTracks(true);
+            }
             return true;
         }
         if (isInside(mx, my, refreshBtnX, refreshBtnY, refreshBtnW, refreshBtnH)) {
