@@ -9,3 +9,9 @@ pluginManagement {
 }
 
 rootProject.name = 'apple-music-hud'
+include 'core'
+include 'versions:mc-1.21.11'
+include 'versions:mc-1.21.4'
+include 'versions:mc-1.20.4'
+include 'versions:mc-1.19.4'
+include 'versions:mc-1.18.2'

@@ -49,11 +49,15 @@ jobs:
       - name: Verify bundled helpers (Unix)
         if: runner.os != 'Windows'
         run: |
-          jar tf build/libs/apple-music-hud-*.jar | grep -q "native/linux/media-helper-amd64"
-          jar tf build/libs/apple-music-hud-*.jar | grep -q "native/linux/media-helper-arm64"
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            jar tf build/libs/apple-music-hud-*.jar | grep -q "native/macos/apple-music-helper"
-          fi
+          for JAR in build/libs/apple-music-hud-*.jar versions/*/build/libs/apple-music-hud-*.jar; do
+            case "$JAR" in *-sources.jar) continue ;; esac
+            echo "Checking $JAR"
+            jar tf "$JAR" | grep -q "native/linux/media-helper-amd64"
+            jar tf "$JAR" | grep -q "native/linux/media-helper-arm64"
+            if [ "${{ runner.os }}" = "macOS" ]; then
+              jar tf "$JAR" | grep -q "native/macos/apple-music-helper"
+            fi
+          done
 
       - name: Build JAR (Windows)
         if: runner.os == 'Windows'
@@ -63,6 +67,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $entries = jar tf (Get-ChildItem build/libs/apple-music-hud-*.jar)[0].FullName
-          if (-not ($entries -match "native/windows/media-helper\.exe")) { throw "Missing Windows helper in JAR" }
-          if (-not ($entries -match "native/linux/media-helper-amd64")) { throw "Missing Linux helper in JAR" }
+          $jars = @(Get-ChildItem build/libs/apple-music-hud-*.jar) + @(Get-ChildItem versions/*/build/libs/apple-music-hud-*.jar) | Where-Object { $_.Name -notlike "*-sources.jar" }
+          foreach ($jar in $jars) {
+            Write-Host "Checking $($jar.FullName)"
+            $entries = jar tf $jar.FullName
+            if (-not ($entries -match "native/windows/media-helper\.exe")) { throw "Missing Windows helper in $($jar.Name)" }
+            if (-not ($entries -match "native/linux/media-helper-amd64")) { throw "Missing Linux helper in $($jar.Name)" }
+          }

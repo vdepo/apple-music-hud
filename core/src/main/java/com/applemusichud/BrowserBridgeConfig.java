@@ -2,7 +2,6 @@ package com.applemusichud;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,7 +13,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 public final class BrowserBridgeConfig {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE_NAME = "applemusichud-bridge.json";
     public static final int DEFAULT_PORT = 28474;
@@ -33,27 +32,30 @@ public final class BrowserBridgeConfig {
         this.customPath = customPath;
     }
 
-    public static Path configPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+    public static Path configPath(Path configDir) {
+        return configDir.resolve(FILE_NAME);
     }
 
     private Path resolvedPath() {
-        return customPath != null ? customPath : configPath();
+        return customPath != null ? customPath : Path.of(FILE_NAME);
     }
 
-    public static BrowserBridgeConfig load() {
-        Path path = configPath();
-        BrowserBridgeConfig cfg = null;
+    public static BrowserBridgeConfig load(Path configDir) {
+        Path path = configPath(configDir);
+        BrowserBridgeConfig parsed = null;
         if (Files.exists(path)) {
             try {
                 String raw = Files.readString(path, StandardCharsets.UTF_8);
-                cfg = GSON.fromJson(raw, BrowserBridgeConfig.class);
+                parsed = GSON.fromJson(raw, BrowserBridgeConfig.class);
             } catch (Exception e) {
                 LOGGER.warn("Failed to read browser bridge config, using defaults", e);
             }
         }
-        if (cfg == null) {
-            cfg = new BrowserBridgeConfig();
+        BrowserBridgeConfig cfg = new BrowserBridgeConfig(path);
+        if (parsed != null) {
+            cfg.port = parsed.port;
+            cfg.token = parsed.token;
+            cfg.enabled = parsed.enabled;
         }
         boolean dirty = false;
         if (cfg.port <= 0 || cfg.port > 65535) {

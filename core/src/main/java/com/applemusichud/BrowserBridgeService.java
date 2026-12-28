@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
@@ -40,7 +39,7 @@ import java.util.function.Consumer;
  * Event-driven with long-polling commands so idle CPU stays near 0%.
  */
 public final class BrowserBridgeService {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
     private static final Gson GSON = new Gson();
     private static final long CONNECTED_TTL_MS = 15_000L;
     private static final long MAX_LONG_POLL_MS = 25_000L;
@@ -81,8 +80,8 @@ public final class BrowserBridgeService {
     private volatile Consumer<String> libraryUpdateListener;
     private volatile Consumer<NowPlayingUpdate> nowPlayingListener;
 
-    public BrowserBridgeService() {
-        this(BrowserBridgeConfig.load());
+    public BrowserBridgeService(java.nio.file.Path configDir) {
+        this(BrowserBridgeConfig.load(configDir));
     }
 
     BrowserBridgeService(BrowserBridgeConfig config) {
@@ -279,7 +278,7 @@ public final class BrowserBridgeService {
         openBrowser(url);
     }
 
-    public void fetchArtwork(String provider, String artKey, LibraryArtworkCache cache) {
+    public void fetchArtwork(String provider, String artKey, LibraryArtworkSink cache) {
         ProviderBucket b = bucketFor(provider);
         String url = b == null ? null : b.artUrls.get(artKey);
         if (!isHttpUrl(url)) {
@@ -294,8 +293,7 @@ public final class BrowserBridgeService {
                     .build();
                 HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
                 if (resp.statusCode() == 200 && resp.body() != null && resp.body().length > 0) {
-                    NativeImage img = NativeImage.read(resp.body());
-                    cache.submitPending(artKey, img);
+                    cache.submitPending(artKey, resp.body());
                 } else {
                     cache.markMissing(artKey);
                 }
@@ -306,7 +304,7 @@ public final class BrowserBridgeService {
         });
     }
 
-    public void fetchNowPlayingArtwork(String url, String trackKey, ArtworkTextureManager artworkManager) {
+    public void fetchNowPlayingArtwork(String url, String trackKey, ArtworkSink artworkManager) {
         if (!isHttpUrl(url)) {
             artworkManager.clearArtwork(trackKey);
             return;
@@ -319,8 +317,7 @@ public final class BrowserBridgeService {
                     .build();
                 HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
                 if (resp.statusCode() == 200 && resp.body() != null && resp.body().length > 0) {
-                    NativeImage img = NativeImage.read(resp.body());
-                    artworkManager.submitPendingArtwork(trackKey, img);
+                    artworkManager.submitPendingArtwork(trackKey, resp.body());
                 } else {
                     artworkManager.clearArtwork(trackKey);
                 }

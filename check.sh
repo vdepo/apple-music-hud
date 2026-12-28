@@ -25,21 +25,21 @@ on_err() {
 trap on_err ERR
 
 # 1. Zero direct OpenGL calls (VulkanMod safety)
-if grep -rnE "GL11|GL20|GL30|RenderSystem\.gl|org\.lwjgl\.opengl" src/main/java/ >/dev/null 2>&1; then
-  write_failure "opengl_grep" 1 "direct OpenGL call found in src/main/java/"
-  echo "FAIL: direct OpenGL call found in src/main/java/"
+if grep -rnE "GL11|GL20|GL30|RenderSystem\.gl|org\.lwjgl\.opengl" src/main/java/ core/src/main/java/ versions/*/src/main/java/ >/dev/null 2>&1; then
+  write_failure "opengl_grep" 1 "direct OpenGL call found in java sources"
+  echo "FAIL: direct OpenGL call found in java sources"
   exit 1
 fi
 
 # 2. Quick secrets scan
-if grep -rnE "gho_|ghp_|sk-|AIza|BEGIN .*PRIVATE KEY|password[[:space:]]*=" src/ README* PROJECT_CONTEXT.md >/dev/null 2>&1; then
+if grep -rnE "gho_|ghp_|sk-|AIza|BEGIN .*PRIVATE KEY|password[[:space:]]*=" src/ core/src/ versions/*/src/ versions/*/build.gradle browser-extension/ README* PROJECT_CONTEXT.md >/dev/null 2>&1; then
   write_failure "secrets_grep" 1 "possible secret found"
   echo "FAIL: possible secret found"
   exit 1
 fi
 
 # 3. Java compile check (fast 0-token verification)
-./gradlew compileJava --no-daemon -q
+./gradlew :core:compileJava compileJava :versions:mc-1.21.11:compileJava :versions:mc-1.21.4:compileJava :versions:mc-1.20.4:compileJava :versions:mc-1.19.4:compileJava :versions:mc-1.18.2:compileJava --no-daemon -q
 
 rm -f .cache/failure.json
 echo "OK: apple-music-hud checks passed (0 OpenGL, 0 secrets, compileJava green)"

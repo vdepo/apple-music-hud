@@ -14,6 +14,7 @@ repositories {
 }
 
 dependencies {
+    implementation project(':core')
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -129,4 +130,6 @@ java {
 
 jar {
     inputs.property "archivesName", project.base.archivesName
+    dependsOn ':core:classes'
+    from(project(':core').layout.buildDirectory.dir('classes/java/main'))
 }

@@ -1,6 +1,5 @@
 package com.applemusichud;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class MusicPoller {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
     private static final String UNIT_SEP = "\u001F";
 
     private enum Platform {
@@ -87,8 +86,8 @@ public final class MusicPoller {
         }
     }
 
-    private final ArtworkTextureManager artworkManager;
-    private final LibraryArtworkCache libraryArtworkCache;
+    private final ArtworkSink artworkManager;
+    private final LibraryArtworkSink libraryArtworkCache;
     private final SpotifyService spotifyService;
     private final BrowserBridgeService browserBridge;
     private final AtomicReference<TrackState> state = new AtomicReference<>(TrackState.EMPTY);
@@ -130,12 +129,12 @@ public final class MusicPoller {
     private volatile BufferedWriter helperStdin;
     private Thread readerThread;
 
-    public MusicPoller(ArtworkTextureManager artworkManager, LibraryArtworkCache libraryArtworkCache) {
+    public MusicPoller(Path configDir, ArtworkSink artworkManager, LibraryArtworkSink libraryArtworkCache) {
         this.artworkManager = artworkManager;
         this.libraryArtworkCache = libraryArtworkCache;
         this.helperSpec = HelperSpec.detect();
-        this.spotifyService = new SpotifyService();
-        this.browserBridge = new BrowserBridgeService();
+        this.spotifyService = new SpotifyService(configDir);
+        this.browserBridge = new BrowserBridgeService(configDir);
         this.browserBridge.setLibraryUpdateListener(this::onBridgeLibraryUpdated);
         this.browserBridge.setNowPlayingListener(this::onBridgeNowPlaying);
         this.librarySource = resolveInitialSource(spotifyService.getPreferredSource());
@@ -860,8 +859,7 @@ public final class MusicPoller {
                 libraryArtworkCache.markMissing(artKey);
                 return;
             }
-            NativeImage image = NativeImage.read(pngBytes);
-            libraryArtworkCache.submitPending(artKey, image);
+            libraryArtworkCache.submitPending(artKey, pngBytes);
         } catch (Exception e) {
             LOGGER.debug("Failed to decode library track artwork", e);
             libraryArtworkCache.markMissing(artKey);
@@ -879,8 +877,7 @@ public final class MusicPoller {
                 artworkManager.clearArtwork(trackKey);
                 return;
             }
-            NativeImage image = NativeImage.read(pngBytes);
-            artworkManager.submitPendingArtwork(trackKey, image);
+            artworkManager.submitPendingArtwork(trackKey, pngBytes);
         } catch (IOException e) {
             LOGGER.debug("Failed to read Apple Music artwork PNG", e);
             artworkManager.clearArtwork(trackKey);

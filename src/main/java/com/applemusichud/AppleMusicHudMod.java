@@ -2,6 +2,7 @@ package com.applemusichud;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -33,7 +34,7 @@ public final class AppleMusicHudMod implements ClientModInitializer {
     public void onInitializeClient() {
         artworkManager = new ArtworkTextureManager();
         libraryArtworkCache = new LibraryArtworkCache();
-        poller = new MusicPoller(artworkManager, libraryArtworkCache);
+        poller = new MusicPoller(FabricLoader.getInstance().getConfigDir(), artworkManager, libraryArtworkCache);
         hudRenderer = new MusicHudRenderer(poller, artworkManager);
 
         playPauseKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(

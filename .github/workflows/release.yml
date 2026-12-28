@@ -108,18 +108,22 @@ jobs:
 
       - name: Verify all 3 OS helpers bundled
         run: |
-          JAR=$(ls build/libs/apple-music-hud-*.jar | grep -v sources | head -n 1)
-          echo "Checking $JAR"
-          jar tf "$JAR" | grep -q "native/macos/apple-music-helper"
-          jar tf "$JAR" | grep -q "native/linux/media-helper-amd64"
-          jar tf "$JAR" | grep -q "native/linux/media-helper-arm64"
-          jar tf "$JAR" | grep -q "native/windows/media-helper.exe"
-          ls -lh "$JAR"
+          mkdir -p dist-jars
+          for JAR in build/libs/apple-music-hud-*.jar versions/*/build/libs/apple-music-hud-*.jar; do
+            case "$JAR" in *-sources.jar) continue ;; esac
+            echo "Checking $JAR"
+            jar tf "$JAR" | grep -q "native/macos/apple-music-helper"
+            jar tf "$JAR" | grep -q "native/linux/media-helper-amd64"
+            jar tf "$JAR" | grep -q "native/linux/media-helper-arm64"
+            jar tf "$JAR" | grep -q "native/windows/media-helper.exe"
+            cp "$JAR" dist-jars/
+          done
+          ls -lh dist-jars/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: universal-jar
-          path: build/libs/apple-music-hud-*.jar
+          name: universal-jars
+          path: dist-jars/apple-music-hud-*.jar
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -127,12 +131,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          JAR=$(ls build/libs/apple-music-hud-*.jar | grep -v sources | head -n 1)
           PRERELEASE_FLAG=""
           if echo "$TAG" | grep -qE "alpha|beta|rc"; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          gh release create "$TAG" "$JAR" \
+          gh release create "$TAG" dist-jars/apple-music-hud-*.jar \
             --title "$TAG" \
             --generate-notes \
             $PRERELEASE_FLAG

@@ -2,7 +2,6 @@ package com.applemusichud;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,7 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class SpotifyConfig {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE_NAME = "applemusichud-spotify.json";
 
@@ -32,26 +31,35 @@ public final class SpotifyConfig {
         this.customPath = customPath;
     }
 
-    public static Path configPath() {
-        return FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+    public static Path configPath(Path configDir) {
+        return configDir.resolve(FILE_NAME);
     }
 
-    private Path resolvedPath() {
-        return customPath != null ? customPath : configPath();
+    public Path resolvedPath() {
+        return customPath != null ? customPath : Path.of(FILE_NAME);
     }
 
-    public static SpotifyConfig load() {
-        Path path = configPath();
+    public static SpotifyConfig load(Path configDir) {
+        Path path = configPath(configDir);
         if (!Files.exists(path)) {
-            return new SpotifyConfig();
+            return new SpotifyConfig(path);
         }
         try {
             String raw = Files.readString(path, StandardCharsets.UTF_8);
             SpotifyConfig parsed = GSON.fromJson(raw, SpotifyConfig.class);
-            return parsed != null ? parsed : new SpotifyConfig();
+            if (parsed == null) {
+                return new SpotifyConfig(path);
+            }
+            SpotifyConfig copy = new SpotifyConfig(path);
+            copy.clientId = parsed.clientId;
+            copy.accessToken = parsed.accessToken;
+            copy.refreshToken = parsed.refreshToken;
+            copy.expiresAtEpochSec = parsed.expiresAtEpochSec;
+            copy.preferredSource = parsed.preferredSource;
+            return copy;
         } catch (Exception e) {
             LOGGER.warn("Failed to read Spotify config, using defaults", e);
-            return new SpotifyConfig();
+            return new SpotifyConfig(path);
         }
     }
 

@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +40,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class SpotifyService {
-    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ModConstants.MOD_ID);
     private static final int CALLBACK_PORT = 28473;
     private static final String REDIRECT_URI = "http://127.0.0.1:" + CALLBACK_PORT + "/callback";
     private static final String SCOPES = String.join(" ",
@@ -70,14 +69,20 @@ public final class SpotifyService {
     private final Map<String, String> albumNameToId = new ConcurrentHashMap<>();
     private final Map<String, String> artKeyToUrl = new ConcurrentHashMap<>();
 
+    private final java.nio.file.Path configDir;
     private final String tokenUrl;
     private final String apiBaseUrl;
 
-    public SpotifyService() {
-        this(SpotifyConfig.load(), "https://accounts.spotify.com/api/token", "https://api.spotify.com/v1");
+    public SpotifyService(java.nio.file.Path configDir) {
+        this(configDir, SpotifyConfig.load(configDir), "https://accounts.spotify.com/api/token", "https://api.spotify.com/v1");
     }
 
     SpotifyService(SpotifyConfig config, String tokenUrl, String apiBaseUrl) {
+        this(config.resolvedPath().getParent(), config, tokenUrl, apiBaseUrl);
+    }
+
+    private SpotifyService(java.nio.file.Path configDir, SpotifyConfig config, String tokenUrl, String apiBaseUrl) {
+        this.configDir = configDir;
         this.config = config;
         this.tokenUrl = tokenUrl;
         this.apiBaseUrl = apiBaseUrl;
@@ -109,11 +114,16 @@ public final class SpotifyService {
             return;
         }
         // Reload config in case user just pasted clientId
-        config = SpotifyConfig.load();
+        if (configDir != null) {
+            config = SpotifyConfig.load(configDir);
+        }
         if (!config.hasClientId()) {
             config.save(); // create template file so user can edit it easily
             statusHint = "clientId";
-            openInBrowser(SpotifyConfig.configPath().getParent().toUri().toString());
+            java.nio.file.Path parent = config.resolvedPath().getParent();
+            if (parent != null) {
+                openInBrowser(parent.toUri().toString());
+            }
             return;
         }
 
@@ -411,7 +421,7 @@ public final class SpotifyService {
         });
     }
 
-    public void fetchArtwork(String artKey, LibraryArtworkCache cache) {
+    public void fetchArtwork(String artKey, LibraryArtworkSink cache) {
         String url = artKeyToUrl.get(artKey);
         if (url == null || url.isBlank()) {
             cache.markMissing(artKey);
@@ -433,8 +443,7 @@ public final class SpotifyService {
                     cache.markMissing(artKey);
                     return;
                 }
-                NativeImage img = NativeImage.read(pngBytes);
-                cache.submitPending(artKey, img);
+                cache.submitPending(artKey, pngBytes);
             } catch (Exception e) {
                 LOGGER.debug("Failed to load Spotify cover for {}", artKey, e);
                 cache.markMissing(artKey);

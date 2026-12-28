@@ -17,10 +17,10 @@ public record TrackState(
             return 0.0;
         }
         if (!playing) {
-            return Math.clamp(positionSeconds, 0.0, durationSeconds);
+            return Math.max(0.0, Math.min(durationSeconds, positionSeconds));
         }
         double elapsed = (System.nanoTime() - capturedAtNanos) / 1_000_000_000.0;
-        return Math.clamp(positionSeconds + Math.max(0.0, elapsed), 0.0, durationSeconds);
+        return Math.max(0.0, Math.min(durationSeconds, positionSeconds + Math.max(0.0, elapsed)));
     }
 
     public float progress() {

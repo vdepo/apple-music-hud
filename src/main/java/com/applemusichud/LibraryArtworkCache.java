@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -16,7 +18,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Lock-free LRU cache of small (48x48) album/track cover textures for MusicLibraryScreen.
  * Registers DynamicTexture strictly on the render thread (100% VulkanMod-safe).
  */
-public final class LibraryArtworkCache {
+public final class LibraryArtworkCache implements LibraryArtworkSink {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
     private static final int MAX_TEXTURES = 64;
 
     private record PendingEntry(String artKey, NativeImage image) {
@@ -30,6 +33,20 @@ public final class LibraryArtworkCache {
     private final Set<String> requestedKeys = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, TextureEntry> lru = new LinkedHashMap<>(MAX_TEXTURES + 4, 0.75f, true);
     private int textureCounter;
+
+    @Override
+    public void submitPending(String artKey, byte[] pngBytes) {
+        if (artKey == null || pngBytes == null || pngBytes.length == 0) {
+            markMissing(artKey);
+            return;
+        }
+        try {
+            submitPending(artKey, NativeImage.read(pngBytes));
+        } catch (Exception e) {
+            LOGGER.debug("Failed to decode library artwork PNG for {}", artKey, e);
+            markMissing(artKey);
+        }
+    }
 
     public void submitPending(String artKey, NativeImage image) {
         if (artKey == null || image == null) {

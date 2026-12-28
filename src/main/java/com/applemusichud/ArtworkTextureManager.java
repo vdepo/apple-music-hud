@@ -4,10 +4,13 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-public final class ArtworkTextureManager {
+public final class ArtworkTextureManager implements ArtworkSink {
+    private static final Logger LOGGER = LoggerFactory.getLogger(AppleMusicHudMod.MOD_ID);
     private static final Identifier ARTWORK_ID = Identifier.fromNamespaceAndPath(AppleMusicHudMod.MOD_ID, "artwork");
 
     private record PendingArtwork(String trackId, NativeImage image, boolean clear) {}
@@ -15,6 +18,20 @@ public final class ArtworkTextureManager {
     private final AtomicReference<PendingArtwork> pending = new AtomicReference<>();
     private DynamicTexture currentTexture;
     private boolean hasArtwork;
+
+    @Override
+    public void submitPendingArtwork(String trackId, byte[] pngBytes) {
+        if (pngBytes == null || pngBytes.length == 0) {
+            clearArtwork(trackId);
+            return;
+        }
+        try {
+            submitPendingArtwork(trackId, NativeImage.read(pngBytes));
+        } catch (Exception e) {
+            LOGGER.debug("Failed to decode artwork PNG", e);
+            clearArtwork(trackId);
+        }
+    }
 
     public void submitPendingArtwork(String trackId, NativeImage image) {
         PendingArtwork prev = pending.getAndSet(new PendingArtwork(trackId, image, false));
