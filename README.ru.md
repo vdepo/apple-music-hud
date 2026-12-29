@@ -9,7 +9,7 @@
 Мод **независимый** (не требует VulkanMod или других модов, кроме Fabric API) и **безопасен для VulkanMod** (нет прямых вызовов OpenGL). В простое хелпер потребляет **~0% CPU** — событийная архитектура без постоянного опроса в фоне.
 
 > [!NOTE]
-> **Статус тестирования:** `v1.1.0-beta.2` проверен и работает на **macOS** (универсальный хелпер `arm64 + x86_64`). Сборки под **Linux** и **Windows** зелёные в CI и проходят автопроверки, но **вручную на реальных Windows и Linux пока не тестировались**. Если найдёшь баг — пиши в Issues или Telegram!
+> **Статус тестирования:** `v1.1.0-beta.3` проверен и работает на **macOS** (универсальный хелпер `arm64 + x86_64`). Сборки под **Linux** и **Windows** зелёные в CI и проходят автопроверки, но **вручную на реальных Windows и Linux пока не тестировались**. Если найдёшь баг — пиши в Issues или Telegram!
 
 ## Скриншоты
 
@@ -41,21 +41,21 @@
 
 ## Поддерживаемые версии
 
-| Minecraft | Java | Fabric Loader | Зависимость | Файл релиза (`v1.1.0-beta.2`) |
+| Minecraft | Java | Fabric Loader | Зависимость | Файл релиза (`v1.1.0-beta.3`) |
 | :---: | :---: | :---: | :---: | :--- |
-| `26.1.2` (`~26.1`) | `>=25` | `>=0.20.0` | Fabric API | `apple-music-hud-mc26.1.2-1.1.0-beta.2.jar` |
-| `1.21.11` | `>=21` | `>=0.18.0` | Fabric API | `apple-music-hud-mc1.21.11-1.1.0-beta.2.jar` |
-| `1.21.4` | `>=21` | `>=0.16.0` | Fabric API | `apple-music-hud-mc1.21.4-1.1.0-beta.2.jar` |
-| `1.20.4` | `>=17` | `>=0.15.0` | Fabric API | `apple-music-hud-mc1.20.4-1.1.0-beta.2.jar` |
-| `1.19.4` | `>=17` | `>=0.14.0` | Fabric API | `apple-music-hud-mc1.19.4-1.1.0-beta.2.jar` |
-| `1.18.2` | `>=17` | `>=0.14.0` | Fabric API | `apple-music-hud-mc1.18.2-1.1.0-beta.2.jar` |
-| `1.16.5` | `>=8` | `>=0.12.0` | Fabric API (`fabric`) | `apple-music-hud-mc1.16.5-1.1.0-beta.2.jar` |
+| `26.1.2` (`~26.1`) | `>=25` | `>=0.20.0` | Fabric API | `apple-music-hud-mc26.1.2-1.1.0-beta.3.jar` |
+| `1.21.11` | `>=21` | `>=0.18.0` | Fabric API | `apple-music-hud-mc1.21.11-1.1.0-beta.3.jar` |
+| `1.21.4` | `>=21` | `>=0.16.0` | Fabric API | `apple-music-hud-mc1.21.4-1.1.0-beta.3.jar` |
+| `1.20.4` | `>=17` | `>=0.15.0` | Fabric API | `apple-music-hud-mc1.20.4-1.1.0-beta.3.jar` |
+| `1.19.4` | `>=17` | `>=0.14.0` | Fabric API | `apple-music-hud-mc1.19.4-1.1.0-beta.3.jar` |
+| `1.18.2` | `>=17` | `>=0.14.0` | Fabric API | `apple-music-hud-mc1.18.2-1.1.0-beta.3.jar` |
+| `1.16.5` | `>=8` | `>=0.12.0` | Fabric API (`fabric`) | `apple-music-hud-mc1.16.5-1.1.0-beta.3.jar` |
 
 > Каждый `.jar` содержит нативные хелперы сразу для **macOS, Linux и Windows**. VulkanMod не обязателен — мод работает и с ним, и без него.
 
 ## Установка
 
-1. Скачай `.jar` под свою версию Minecraft из [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.2) или с [Modrinth](https://modrinth.com/mod/apple-music-hud) *(страница пока на рассмотрении)*.
+1. Скачай `.jar` под свою версию Minecraft из [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.3) или с [Modrinth](https://modrinth.com/mod/apple-music-hud) *(страница пока на рассмотрении)*.
 2. Положи `.jar` в папку `mods/` своего профиля Minecraft (вместе с подходящим **Fabric API**).
 3. На **macOS** при первом запуске система может запросить доступ к управлению **Music** — нажми **Разрешить**.
 4. *(Опционально)* Для **YouTube Music** и **SoundCloud** установи расширение из папки [`browser-extension/`](browser-extension/README.md) и вставь токен из `config/applemusichud-bridge.json`.
