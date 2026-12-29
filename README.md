@@ -69,7 +69,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
 
 ### Установка
 
-1. Скачай `.jar` под свою версию Minecraft из [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.2) или с Modrinth.
+1. Скачай `.jar` под свою версию Minecraft из [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.2) или с [Modrinth](https://modrinth.com/mod/apple-music-hud) *(страница пока на рассмотрении)*.
 2. Положи `.jar` в папку `mods/` своего профиля Minecraft (вместе с подходящим **Fabric API**).
 3. На **macOS** при первом запуске система может запросить доступ к управлению **Music** — нажми **Разрешить**.
 4. *(Опционально)* Для **YouTube Music** и **SoundCloud** установи расширение из папки [`browser-extension/`](browser-extension/README.md) и вставь токен из `config/applemusichud-bridge.json`.
@@ -91,7 +91,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
 - [x] **Кроссплатформенность:** универсальный macOS-хелпер (`arm64 + x86_64`), Linux (**MPRIS / D-Bus**) и Windows (**SMTC**).
 - [x] **Поддержка версий Minecraft:** `1.16.5`, `1.18.2`, `1.19.4`, `1.20.4`, `1.21.4`, `1.21.11`, `26.1.2`.
 - [x] **Источники:** Apple Music, Spotify (OAuth PKCE), YouTube Music и SoundCloud (browser bridge).
-- [x] **Публикация на Modrinth.**
+- [x] **Публикация на [Modrinth](https://modrinth.com/mod/apple-music-hud)** *(на рассмотрении)*.
 - [ ] **Ручное тестирование и фиксы** на реальных Linux и Windows.
 - [ ] **Дальнейшая оптимизация** и переход с `beta` на стабильный `1.1.0`.
 
@@ -143,7 +143,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
 
 ## Installation
 
-1. Download the JAR for your Minecraft version from [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.2) or Modrinth.
+1. Download the JAR for your Minecraft version from [Releases](https://github.com/vdepo/apple-music-hud/releases/tag/v1.1.0-beta.2) or [Modrinth](https://modrinth.com/mod/apple-music-hud) *(currently under review)*.
 2. Drop the `.jar` into your Minecraft `mods/` folder (along with matching **Fabric API**).
 3. On **macOS**, grant permission for the helper to control **Music** when prompted.
 4. *(Optional)* For **YouTube Music** and **SoundCloud**, load the unpacked extension from [`browser-extension/`](browser-extension/README.md) and paste the token from `config/applemusichud-bridge.json`.
@@ -165,7 +165,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
 - [x] **Cross-platform support:** universal macOS helper (`arm64 + x86_64`), Linux (**MPRIS / D-Bus**), and Windows (**SMTC**).
 - [x] **Multi-version Minecraft support:** `1.16.5`, `1.18.2`, `1.19.4`, `1.20.4`, `1.21.4`, `1.21.11`, `26.1.2`.
 - [x] **Media sources:** Apple Music, Spotify (OAuth PKCE), YouTube Music, and SoundCloud (browser bridge).
-- [x] **Modrinth release.**
+- [x] **[Modrinth](https://modrinth.com/mod/apple-music-hud) submission** *(under review)*.
 - [ ] **Real-hardware testing & fixes** on Linux and Windows.
 - [ ] **Further optimization** and stable `1.1.0` release.
 
