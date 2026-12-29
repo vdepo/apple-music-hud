@@ -246,6 +246,17 @@ func setVolumeCoalesced(_ raw: Int) {
     }
 }
 
+func seekTo(_ rawSeconds: Double) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    guard isMusicRunning(), rawSeconds.isFinite else { return }
+    let clamped = max(0.0, rawSeconds)
+    let formatted = String(format: "%.3f", clamped)
+    let script = NSAppleScript(source: "tell application \"Music\" to set player position to \(formatted)")
+    var err: NSDictionary?
+    script?.executeAndReturnError(&err)
+    scheduleStateSync(delay: 0.15)
+}
+
 struct LibArtReq {
     let playlistId: String
     let trackId: String
@@ -978,6 +989,10 @@ DispatchQueue.global(qos: .userInteractive).async {
             case "set_volume":
                 if parts.count >= 2, let vol = Int(parts[1]) {
                     setVolumeCoalesced(vol)
+                }
+            case "seek":
+                if parts.count >= 2 {
+                    seekTo(parseDouble(parts[1]))
                 }
             default:
                 break

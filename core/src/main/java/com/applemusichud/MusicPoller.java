@@ -114,6 +114,7 @@ public final class MusicPoller {
     private volatile int volume = 50;
     private volatile int lastSentVolume = -1;
     private volatile long lastVolumeWriteMs;
+    private volatile long lastSeekWriteMs;
     private volatile boolean loadingPlaylists;
     private volatile List<PlaylistItem> playlists = Collections.emptyList();
     private volatile String loadingTracksPlaylistId;
@@ -654,6 +655,17 @@ public final class MusicPoller {
         }
     }
 
+    public void seekTo(double seconds) {
+        TrackState cur = state.get();
+        if (!cur.hasTrack() || cur.durationSeconds() <= 0.0 || Double.isNaN(seconds) || Double.isInfinite(seconds)) {
+            return;
+        }
+        double clamped = Math.max(0.0, Math.min(cur.durationSeconds(), seconds));
+        lastSeekWriteMs = System.currentTimeMillis();
+        state.updateAndGet(prev -> (prev.hasTrack() && cur.trackId().equals(prev.trackId())) ? prev.withPosition(clamped) : prev);
+        sendHelperCommand("seek" + UNIT_SEP + String.format(Locale.ROOT, "%.3f", clamped));
+    }
+
     private void sendHelperCommand(String cmd) {
         BufferedWriter writer = helperStdin;
         if (writer == null) {
@@ -750,12 +762,24 @@ public final class MusicPoller {
             }
             if (position < 0.0) {
                 position = sameTrack ? prev.currentPositionSeconds() : 0.0;
+            } else if (sameTrack && System.currentTimeMillis() - lastSeekWriteMs < 350L
+                && Math.abs(position - prev.currentPositionSeconds()) > 1.5) {
+                position = prev.currentPositionSeconds();
             }
             state.set(new TrackState(true, isPlaying, trackKey, title, artist, duration, position, System.nanoTime()));
         } else if ("pos".equals(kind) && parts.length >= 3) {
             String trackKey = parts[1];
             double position = parseDouble(parts[2]);
-            state.updateAndGet(prev -> (prev.hasTrack() && trackKey.equals(prev.trackId())) ? prev.withPosition(position) : prev);
+            state.updateAndGet(prev -> {
+                if (!prev.hasTrack() || !trackKey.equals(prev.trackId())) {
+                    return prev;
+                }
+                if (System.currentTimeMillis() - lastSeekWriteMs < 350L
+                    && Math.abs(position - prev.currentPositionSeconds()) > 1.5) {
+                    return prev;
+                }
+                return prev.withPosition(position);
+            });
         } else if ("art".equals(kind) && parts.length >= 2) {
             loadArtwork(parts[1]);
         } else if ("noart".equals(kind) && parts.length >= 2) {

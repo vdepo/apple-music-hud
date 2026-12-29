@@ -46,6 +46,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
   - Мгновенный поиск по названию, артисту и альбому
   - Play / Shuffle и ленивая подгрузка обложек `20×20`
   - **Ползунок громкости** (кнопка mute/unmute, клик/перетаскивание, колёсико мыши `±5%`)
+  - **Ползунок перемотки трека (scrubbing/seek)** в футере полноэкранного режима — клик или перетаскивание с плавным превью времени (macOS, Linux MPRIS, Windows SMTC)
   - Запоминает вкладку, выбранный плейлист/альбом, поиск и прокрутку при закрытии меню
   - Кнопка **«Запустить Apple Music»**, если приложение закрыто (macOS)
 - **Нативные хелперы под каждую ОС (в одном универсальном `.jar`):**
@@ -120,6 +121,7 @@ Designed to be **independent** (no dependency on VulkanMod or any other mod beyo
   - Instant search by title, artist, or album
   - Play / Shuffle and lazy-loaded `20×20` album cover icons
   - **Volume slider** (mute/unmute icon, click/drag, mouse wheel `±5%`)
+  - **Interactive track scrubber (seek)** in the fullscreen footer — click or drag with smooth live time preview (macOS, Linux MPRIS, Windows SMTC)
   - Remembers your last tab, selected playlist/album, search query, and scroll position
   - Quick **"Launch Apple Music"** button when `Music.app` is closed (macOS)
 - **Native OS helpers bundled in every JAR:**

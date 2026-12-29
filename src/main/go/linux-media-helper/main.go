@@ -337,6 +337,58 @@ func (h *helper) setVolume(raw int) {
 	_ = obj.SetProperty(mprisPlayerIface+".Volume", dbus.MakeVariant(clamped))
 }
 
+func (h *helper) seekTo(seconds float64) {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		return
+	}
+	if seconds < 0 {
+		seconds = 0
+	}
+	bus := h.activePlayerBus()
+	if bus == "" {
+		return
+	}
+	obj := h.conn.Object(bus, mprisPath)
+	var props map[string]dbus.Variant
+	if err := obj.Call(propsIface+".GetAll", 0, mprisPlayerIface).Store(&props); err != nil {
+		return
+	}
+	targetMicros := int64(math.Round(seconds * 1_000_000.0))
+
+	var trackPath dbus.ObjectPath
+	if v, ok := props["Metadata"]; ok {
+		if meta, ok := v.Value().(map[string]dbus.Variant); ok {
+			if tid, ok := meta["mpris:trackid"]; ok {
+				switch id := tid.Value().(type) {
+				case dbus.ObjectPath:
+					trackPath = id
+				case string:
+					if strings.HasPrefix(id, "/") {
+						trackPath = dbus.ObjectPath(id)
+					}
+				}
+			}
+		}
+	}
+
+	if trackPath != "" && trackPath != "/org/mpris/MediaPlayer2/TrackList/NoTrack" {
+		if err := obj.Call(mprisPlayerIface+".SetPosition", 0, trackPath, targetMicros).Err; err == nil {
+			return
+		}
+	}
+
+	var curMicros int64
+	if v, ok := props["Position"]; ok {
+		switch p := v.Value().(type) {
+		case int64:
+			curMicros = p
+		case uint64:
+			curMicros = int64(p)
+		}
+	}
+	_ = obj.Call(mprisPlayerIface+".Seek", 0, targetMicros-curMicros).Err
+}
+
 func (h *helper) fetchAndEmitArtwork(trackKey, artURL string) {
 	if artURL == "" {
 		h.emit("noart" + unitSep + trackKey)
@@ -492,6 +544,12 @@ func (h *helper) handleCommand(line string) {
 		if len(parts) >= 2 {
 			if vol, err := strconv.Atoi(strings.TrimSpace(parts[1])); err == nil {
 				h.setVolume(vol)
+			}
+		}
+	case "seek":
+		if len(parts) >= 2 {
+			if sec, err := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64); err == nil {
+				h.seekTo(sec)
 			}
 		}
 	}

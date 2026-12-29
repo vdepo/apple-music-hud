@@ -105,6 +105,9 @@ public final class MusicLibraryScreen extends Screen {
     private int volPercentX;
     private boolean draggingVolume;
     private int lastNonZeroVolume = 50;
+    private boolean draggingSeek;
+    private double seekPreviewSeconds;
+    private int seekBarX, seekBarY, seekBarW;
 
     public MusicLibraryScreen(
         MusicPoller poller,
@@ -715,26 +718,47 @@ public final class MusicLibraryScreen extends Screen {
         graphics.fill(knobX, knobY, knobX + 5, knobY + 9, COLOR_TEXT);
         graphics.drawString(this.font, vol + "%", volPercentX, ctrlBtnY + 5, COLOR_MUTED, false);
 
-        // Bottom progress bar with elapsed & total time
+        // Bottom progress bar with elapsed & total time (interactive scrubber)
         int barRowY = footerY + FOOTER_H - 11;
-        String elapsed = MusicHudRenderer.formatTime(state.currentPositionSeconds());
+        boolean canSeek = hasTrack && state.durationSeconds() > 0.0;
+        if (!canSeek) {
+            draggingSeek = false;
+        }
+        double displayPos = (draggingSeek && canSeek)
+            ? Math.max(0.0, Math.min(state.durationSeconds(), seekPreviewSeconds))
+            : state.currentPositionSeconds();
+        float displayProgress = canSeek ? (float) (displayPos / state.durationSeconds()) : 0.0f;
+
+        String elapsed = MusicHudRenderer.formatTime(displayPos);
         String total = MusicHudRenderer.formatTime(state.durationSeconds());
         int elW = this.font.width(elapsed);
         int totW = this.font.width(total);
+        int timeSlotW = Math.max(elW, totW);
 
-        graphics.drawString(this.font, elapsed, panelX + 8, barRowY, COLOR_MUTED, false);
+        graphics.drawString(this.font, elapsed, panelX + 8, barRowY, draggingSeek ? COLOR_TEXT : COLOR_MUTED, false);
         graphics.drawString(this.font, total, panelX + panelW - 8 - totW, barRowY, COLOR_MUTED, false);
 
-        int barX = panelX + 8 + elW + 6;
+        int barX = panelX + 8 + timeSlotW + 6;
         int barEndX = panelX + panelW - 8 - totW - 6;
         int barW = barEndX - barX;
         if (barW > 12) {
-            int barY = barRowY + 3;
-            graphics.fill(barX, barY, barX + barW, barY + 2, COLOR_BAR_BG);
-            int fillW = Math.round(barW * state.progress());
+            int barY = barRowY + 2;
+            seekBarX = barX;
+            seekBarY = barY;
+            seekBarW = barW;
+            boolean hoverSeek = canSeek && (draggingSeek || isInside(mouseX, mouseY, barX - 4, barRowY - 2, barW + 8, 12));
+            graphics.fill(barX, barY, barX + barW, barY + 3, COLOR_BAR_BG);
+            int fillW = Math.round(barW * displayProgress);
             if (fillW > 0) {
-                graphics.fill(barX, barY, barX + fillW, barY + 2, COLOR_BAR_FILL);
+                graphics.fill(barX, barY, barX + fillW, barY + 3, hoverSeek ? COLOR_ACCENT_HOVER : COLOR_BAR_FILL);
             }
+            if (hoverSeek) {
+                int seekKnobX = barX + fillW - 2;
+                int seekKnobY = barY - 3;
+                graphics.fill(seekKnobX, seekKnobY, seekKnobX + 5, seekKnobY + 9, COLOR_TEXT);
+            }
+        } else {
+            seekBarW = 0;
         }
     }
 
@@ -823,6 +847,14 @@ public final class MusicLibraryScreen extends Screen {
             draggingVolume = true;
             updateVolumeFromMouse(mx, true);
             return true;
+        }
+        if (seekBarW > 12 && isInside(mx, my, seekBarX - 4, seekBarY - 4, seekBarW + 8, 12)) {
+            TrackState state = poller.getState();
+            if (state.hasTrack() && state.durationSeconds() > 0.0) {
+                draggingSeek = true;
+                updateSeekPreviewFromMouse(mx, state.durationSeconds());
+                return true;
+            }
         }
 
         // Closed state: Launch Apple Music button
@@ -980,6 +1012,13 @@ public final class MusicLibraryScreen extends Screen {
             updateVolumeFromMouse(event.x(), false);
             return true;
         }
+        if (draggingSeek && event.button() == 0) {
+            TrackState state = poller.getState();
+            if (state.hasTrack() && state.durationSeconds() > 0.0) {
+                updateSeekPreviewFromMouse(event.x(), state.durationSeconds());
+            }
+            return true;
+        }
         return super.mouseDragged(event, dragX, dragY);
     }
 
@@ -988,6 +1027,15 @@ public final class MusicLibraryScreen extends Screen {
         if (draggingVolume && event.button() == 0) {
             updateVolumeFromMouse(event.x(), true);
             draggingVolume = false;
+            return true;
+        }
+        if (draggingSeek && event.button() == 0) {
+            draggingSeek = false;
+            TrackState state = poller.getState();
+            if (state.hasTrack() && state.durationSeconds() > 0.0) {
+                updateSeekPreviewFromMouse(event.x(), state.durationSeconds());
+                poller.seekTo(seekPreviewSeconds);
+            }
             return true;
         }
         return super.mouseReleased(event);
@@ -1024,6 +1072,12 @@ public final class MusicLibraryScreen extends Screen {
             lastNonZeroVolume = vol;
         }
         poller.setVolume(vol, force);
+    }
+
+    private void updateSeekPreviewFromMouse(double mx, double durationSeconds) {
+        double ratio = (mx - seekBarX) / (double) Math.max(1, seekBarW);
+        double clamped = Math.max(0.0, Math.min(1.0, ratio));
+        seekPreviewSeconds = clamped * Math.max(0.0, durationSeconds);
     }
 
     private static void drawSpeakerIcon(GuiGraphics graphics, int x, int y, int vol, int color) {

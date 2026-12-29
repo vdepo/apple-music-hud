@@ -77,7 +77,8 @@ fn emit_timeline_only(state: &SharedState, session: &Session) {
     let Ok(pos) = tl.Position() else {
         return;
     };
-    let pos_sec = (pos.Duration as f64 / TICKS_PER_SEC).max(0.0);
+    let start = tl.StartTime().map(|t| t.Duration).unwrap_or(0);
+    let pos_sec = ((pos.Duration - start) as f64 / TICKS_PER_SEC).max(0.0);
     let track_key = {
         let guard = state.inner.lock().unwrap();
         if !guard.was_active || guard.last_track_key.is_empty() {
@@ -294,6 +295,19 @@ pub fn run(art_path: PathBuf) -> Result<(), String> {
             Command::Prev => {
                 if let Some(s) = session {
                     let _ = s.TrySkipPreviousAsync();
+                }
+            }
+            Command::Seek(seconds) => {
+                if let Some(s) = session {
+                    let start_ticks = s
+                        .GetTimelineProperties()
+                        .ok()
+                        .and_then(|tl| tl.StartTime().ok())
+                        .map(|t| t.Duration)
+                        .unwrap_or(0);
+                    let target_ticks =
+                        start_ticks.saturating_add((seconds * TICKS_PER_SEC).round() as i64);
+                    let _ = s.TryChangePlaybackPositionAsync(target_ticks);
                 }
             }
         }

@@ -1,11 +1,12 @@
 pub const UNIT_SEP: &str = "\u{001F}";
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Command {
     Sync,
     PlayPause,
     Next,
     Prev,
+    Seek(f64),
 }
 
 pub fn sanitize(input: &str) -> String {
@@ -55,12 +56,21 @@ pub fn format_pos_line(track_key: &str, position_sec: f64) -> String {
 }
 
 pub fn parse_command(line: &str) -> Option<Command> {
-    let cmd = line.split(UNIT_SEP).next()?.trim();
+    let mut parts = line.split(UNIT_SEP);
+    let cmd = parts.next()?.trim();
     match cmd {
         "sync" => Some(Command::Sync),
         "playpause" => Some(Command::PlayPause),
         "next" => Some(Command::Next),
         "prev" => Some(Command::Prev),
+        "seek" => {
+            let sec = parts.next()?.trim().parse::<f64>().ok()?;
+            if sec.is_finite() && sec >= 0.0 {
+                Some(Command::Seek(sec))
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -93,6 +103,10 @@ mod tests {
         assert_eq!(parse_command("playpause"), Some(Command::PlayPause));
         assert_eq!(parse_command("next"), Some(Command::Next));
         assert_eq!(parse_command("prev"), Some(Command::Prev));
+        assert_eq!(parse_command(&format!("seek{}42.5", UNIT_SEP)), Some(Command::Seek(42.5)));
+        assert_eq!(parse_command(&format!("seek{}-1", UNIT_SEP)), None);
+        assert_eq!(parse_command(&format!("seek{}NaN", UNIT_SEP)), None);
+        assert_eq!(parse_command("seek"), None);
         assert_eq!(parse_command("unknown"), None);
     }
 }
